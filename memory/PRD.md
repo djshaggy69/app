@@ -44,6 +44,8 @@ User has a casino starter and approved building the recommended next step: a mob
 - Added stable full-screen slot test IDs for wallet, reel grid, reel symbols, and message plate to support deterministic UI testing.
 - Fixed full-screen slot controls: Auto Spin now repeats/toggles off, Fast Forward speeds spin settling, Info opens a pay/help panel, promo close hides the banner, and Back exits safely to lobby.
 - Fixed mobile ergonomics: full-screen slot uses safe-area padding, promo close target is 46x46, bet input stays inside 390x844 viewport, and compacted cabinet/control layout avoids reel-border overlap.
+- Added first new live multiplayer game: `Fishing Royale Live`, a full-screen arcade fish shooter with shared server room, moving fish targets, GC/SC cannon bets, hit/miss resolution, catch payouts, reef pot, live crew leaderboard, and wallet/transaction updates.
+- Fixed Fishing live-room roster after testing: server now keeps joined/shooting users visible instead of truncating authoritative player state.
 
 ## Testing Summary
 - Self-tested backend via curl/register/login/me/daily bonus/GC spin/SC spin/transactions.
@@ -57,6 +59,7 @@ User has a casino starter and approved building the recommended next step: a mob
 - Bonus/free-spin testing: testing agent verified backend + frontend in `/app/test_reports/iteration_6.json`; added `/app/backend/tests/test_slot_bonus_rounds.py`; local regression confirmed 13 focused casino/slot tests passed after cleanup.
 - Full-screen reference-style slot testing: testing agent verified in `/app/test_reports/iteration_7.json`; follow-up self-test confirmed stable IDs and post-spin message/wallet updates.
 - Slot controls regression: testing agent verified Auto/Fast/back/banner/info/safe layout in `/app/test_reports/iteration_9.json`; backend focused tests passed 5/5.
+- Fishing Royale testing: initial iteration identified roster and entry issues in `/app/test_reports/iteration_10.json`; fixes retested successfully in `/app/test_reports/iteration_11.json` with 15/15 backend regression tests passing and mobile fish tap/back flow verified.
 
 ## Remaining Backlog
 ### P0
@@ -66,6 +69,7 @@ User has a casino starter and approved building the recommended next step: a mob
 ### P1
 - Add richer slot themes, paytable display, sound settings, and win celebration animations.
 - Add limits, cooling-off, and self-exclusion settings.
+- Build next live multiplayer game: Blackjack, then Roulette, then Three Card Poker.
 
 ### P2
 - Add VIP tiers, missions, referrals, push notifications, and more game categories.
