@@ -50,6 +50,9 @@ User has a casino starter and approved building the recommended next step: a mob
 - Improved lobby reliability by moving `open-slots` to a high visible card so Gold Mine Royale opens reliably after returning from Fishing.
 - Upgraded Fishing graphics to match newer user references: layered underwater reef background, treasure chest jackpot, light rays, coral clusters, bubbles, shipwreck silhouette, crosshair, enhanced fish sprites with glow/tail/stripe/eye details, readable multipliers, and impact bursts.
 - Hardened Fishing table hygiene: public lobby now only shows clean numeric Gold Reef Tables 1-99, excludes private/test/timestamp rooms, and cleans stale players after timeout.
+- Built Live Blackjack game: full multiplayer implementation with 8 backend endpoints (tables, join, bet/deal, hit, stand, double, new-round, room state), 6-deck shoe, dealer draws to 17+, blackjack pays 3:2, push returns bet, wallet integration with transaction recording.
+- Created modular frontend architecture: extracted types/api/constants to `/app/frontend/src/`, created BlackjackGame component in `/app/frontend/src/games/BlackjackGame.tsx` with table lobby, playing card visuals (suit/rank rendering), hand value display, GC/SC currency toggle, bet controls, hit/stand/double action buttons, dealer reveal, round results, and new round flow.
+- Added Blackjack to casino lobby with green-themed card showing LIVE badge, joining 3 existing games (Slots, Fishing, Blackjack).
 
 ## Testing Summary
 - Self-tested backend via curl/register/login/me/daily bonus/GC spin/SC spin/transactions.
@@ -75,13 +78,14 @@ User has a casino starter and approved building the recommended next step: a mob
 ### P1
 - Add richer slot themes, paytable display, sound settings, and win celebration animations.
 - Add limits, cooling-off, and self-exclusion settings.
-- Build next live multiplayer game: Blackjack, then Roulette, then Three Card Poker.
+- Build next live multiplayer games: Roulette, then Three Card Poker.
 
 ### P2
 - Add VIP tiers, missions, referrals, push notifications, and more game categories.
 - Add fraud/risk checks and operator reporting exports.
 
 ## Next Tasks
-1. Add admin payment audit and player detail views.
-2. Add editable eligibility UI for restricted states.
-3. Evaluate external payout processor integration if manual payouts become insufficient.
+1. Build Live Roulette game (multiplayer).
+2. Build Three Card Poker game (multiplayer).
+3. Add admin payment audit and player detail views.
+4. Add editable eligibility UI for restricted states.
