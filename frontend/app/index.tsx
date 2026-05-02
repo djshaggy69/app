@@ -3,6 +3,7 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
+import * as WebBrowser from "expo-web-browser";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -68,20 +69,16 @@ const BACKEND_URL = extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BA
 const API_URL = `${BACKEND_URL}/api`;
 const TOKEN_KEY = "flat_mountain_session_token";
 const INITIAL_REELS = ["7", "BAR", "CROWN"];
+WebBrowser.maybeCompleteAuthSession();
+
+function extractGoogleSessionIdFromUrl(url: string) {
+  const match = url.match(/(?:[?#&]|^)session_id=([^&#]+)/);
+  return match?.[1] ? decodeURIComponent(match[1]) : null;
+}
 
 function getGoogleSessionId() {
   if (Platform.OS !== "web" || typeof window === "undefined") return null;
-  const hash = window.location.hash || "";
-  const search = window.location.search || "";
-  if (hash.includes("session_id=")) {
-    const params = new URLSearchParams(hash.replace("#", ""));
-    return params.get("session_id");
-  }
-  if (search.includes("session_id=")) {
-    const params = new URLSearchParams(search.replace("?", ""));
-    return params.get("session_id");
-  }
-  return null;
+  return extractGoogleSessionIdFromUrl(window.location.href);
 }
 
 function clearGoogleSessionFromUrl() {
@@ -157,6 +154,7 @@ export default function Index() {
   const [stateConfirmed, setStateConfirmed] = useState(true);
   const [offsiteAgeConfirmed, setOffsiteAgeConfirmed] = useState(true);
   const pulse = useRef(new Animated.Value(1)).current;
+  const googleProcessingRef = useRef(false);
 
   const currentBalance = currency === "gc" ? wallet?.gold_coins ?? 0 : wallet?.sweeps_coins ?? 0;
 
@@ -255,27 +253,37 @@ export default function Index() {
     }
   };
 
+  const processGoogleSession = async (sessionId: string) => {
+    if (googleProcessingRef.current) return;
+    googleProcessingRef.current = true;
+    setLoading(true);
+    try {
+      const payload = await apiFetch("/auth/google/session", {
+        method: "POST",
+        body: JSON.stringify({ session_id: sessionId }),
+      }, null);
+      await applyAuth(payload);
+      setLegalName(payload.user.name);
+      setBankHolder(payload.user.name);
+      setCardholderName(payload.user.name);
+      setMessage("Google sign-in complete. Welcome to the casino floor.");
+      await loadTransactions(payload.token);
+      await loadPackages();
+      await loadEligibility();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Google sign-in failed.");
+    } finally {
+      clearGoogleSessionFromUrl();
+      googleProcessingRef.current = false;
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
     const boot = async () => {
       const sessionId = getGoogleSessionId();
       if (sessionId) {
-        try {
-          const payload = await apiFetch("/auth/google/session", {
-            method: "POST",
-            body: JSON.stringify({ session_id: sessionId }),
-          }, null);
-          await applyAuth(payload);
-          clearGoogleSessionFromUrl();
-          setMessage("Google sign-in complete. Welcome to the casino floor.");
-          await loadTransactions(payload.token);
-          await loadPackages();
-          await loadEligibility();
-        } catch (error) {
-          setMessage(error instanceof Error ? error.message : "Google sign-in failed.");
-        } finally {
-          clearGoogleSessionFromUrl();
-          setLoading(false);
-        }
+        await processGoogleSession(sessionId);
         return;
       }
 
@@ -301,6 +309,21 @@ export default function Index() {
       }
     };
     boot();
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === "web") return undefined;
+    const handleDeepLink = ({ url }: { url: string }) => {
+      const sessionId = extractGoogleSessionIdFromUrl(url);
+      if (sessionId) processGoogleSession(sessionId);
+    };
+    Linking.getInitialURL().then((url) => {
+      if (!url) return;
+      const sessionId = extractGoogleSessionIdFromUrl(url);
+      if (sessionId) processGoogleSession(sessionId);
+    });
+    const subscription = Linking.addEventListener("url", handleDeepLink);
+    return () => subscription.remove();
   }, []);
 
   useEffect(() => {
@@ -340,7 +363,14 @@ export default function Index() {
       await loadEligibility();
       setMessage(authMode === "login" ? "Welcome back to the casino floor." : "Account created with starter coins.");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Authentication failed.");
+      const rawMessage = error instanceof Error ? error.message : "Authentication failed.";
+      if (rawMessage.includes("already registered")) {
+        setMessage("That email is already registered. Switch to Login or use Continue with Google.");
+      } else if (rawMessage.includes("Invalid email or password")) {
+        setMessage("Invalid app email/password. If this is your Google account, use Continue with Google instead.");
+      } else {
+        setMessage(rawMessage);
+      }
     } finally {
       setBusy(false);
     }
@@ -354,7 +384,11 @@ export default function Index() {
       window.location.href = authUrl;
       return;
     }
-    await Linking.openURL(authUrl);
+    const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
+    if (result.type === "success") {
+      const sessionId = extractGoogleSessionIdFromUrl(result.url);
+      if (sessionId) await processGoogleSession(sessionId);
+    }
   };
 
   const logout = async () => {

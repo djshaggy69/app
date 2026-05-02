@@ -35,6 +35,7 @@ User has a casino starter and approved building the recommended next step: a mob
 - Added payout-method collection during redemption submission for bank transfer and debit card paths, storing masked payout summaries for admin review.
 - Expanded admin redemption workflow to compliance review → payout pending → mark paid, with denial/refund support from pending or payout states.
 - Fixed Google login redirect/callback handling: web now redirects in-place to Emergent Auth, callback accepts hash or query `session_id`, duplicate Google session tokens upsert safely, and failed callbacks clear `session_id` from the URL.
+- Added native/deep-link Google callback handling via Expo WebBrowser/Linking and clearer email/password error messages to avoid confusing Google passwords with app passwords.
 
 ## Testing Summary
 - Self-tested backend via curl/register/login/me/daily bonus/GC spin/SC spin/transactions.

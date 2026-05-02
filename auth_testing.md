@@ -20,3 +20,4 @@
 - Do not call Emergent `/session-data` from frontend.
 - Google OAuth has no app-managed password.
 - Repeated Google login should not fail on duplicate `session_token`; backend uses upsert.
+- Native Expo callback handling uses `WebBrowser.openAuthSessionAsync` plus `Linking.getInitialURL`/`Linking.addEventListener` and extracts `session_id` from any query/hash URL shape.
