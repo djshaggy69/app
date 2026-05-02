@@ -54,6 +54,8 @@ type Redemption = {
   created_at: string;
 };
 type EligibilityConfig = { allowed_states: string[]; restricted_states: string[]; minimum_redemption_sc: number };
+type WinningLine = { line: number; pattern: number[]; symbol: string; matches: number; multiplier: number; win_amount: number };
+type SlotSpinResult = { reels: string[]; grid: string[][]; winning_lines: WinningLine[]; total_bet: number; line_count: number; jackpot_meter: number; win_amount: number; is_win: boolean; is_jackpot: boolean; message: string; wallet: Wallet };
 type AdminSummary = {
   users: number;
   pending_redemptions: number;
@@ -68,8 +70,17 @@ const extra = Constants.expoConfig?.extra as { EXPO_PUBLIC_BACKEND_URL?: string 
 const BACKEND_URL = extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BACKEND_URL || "";
 const API_URL = `${BACKEND_URL}/api`;
 const TOKEN_KEY = "flat_mountain_session_token";
-const INITIAL_REELS = ["7", "BAR", "CROWN"];
+const SLOT_POOL = ["SEVEN", "WILD", "CROWN", "DIAMOND", "BAR", "BELL", "CHERRY", "HORSESHOE"];
+const INITIAL_GRID = [
+  ["CROWN", "BAR", "DIAMOND", "BELL", "CHERRY"],
+  ["SEVEN", "WILD", "CROWN", "DIAMOND", "BAR"],
+  ["HORSESHOE", "CHERRY", "BELL", "BAR", "SEVEN"],
+];
 WebBrowser.maybeCompleteAuthSession();
+
+function randomSlotGrid() {
+  return Array.from({ length: 3 }, () => Array.from({ length: 5 }, () => SLOT_POOL[Math.floor(Math.random() * SLOT_POOL.length)]));
+}
 
 function extractGoogleSessionIdFromUrl(url: string) {
   const match = url.match(/(?:[?#&]|^)session_id=([^&#]+)/);
@@ -128,8 +139,12 @@ export default function Index() {
   const [busy, setBusy] = useState(false);
   const [currency, setCurrency] = useState<"gc" | "sc">("gc");
   const [bet, setBet] = useState("100");
-  const [reels, setReels] = useState(INITIAL_REELS);
+  const [slotGrid, setSlotGrid] = useState(INITIAL_GRID);
+  const [winningLines, setWinningLines] = useState<WinningLine[]>([]);
+  const [jackpotMeter, setJackpotMeter] = useState(250000);
   const [spinning, setSpinning] = useState(false);
+  const [dailyReady, setDailyReady] = useState(true);
+  const [dailyNext, setDailyNext] = useState<string | null>(null);
   const [packages, setPackages] = useState<CoinPackage[]>([]);
   const [redemptions, setRedemptions] = useState<Redemption[]>([]);
   const [eligibilityConfig, setEligibilityConfig] = useState<EligibilityConfig | null>(null);
@@ -207,6 +222,18 @@ export default function Index() {
     }
   };
 
+  const loadDailyBonusStatus = async (authToken = token) => {
+    if (!authToken) return;
+    try {
+      const data = await apiFetch("/wallet/daily-bonus/status", {}, authToken);
+      setDailyReady(data.claimed);
+      setDailyNext(data.next_claim_at || null);
+      setMessage(data.message);
+    } catch {
+      setDailyReady(true);
+    }
+  };
+
   const loadRedemptions = async () => {
     if (!token) return;
     try {
@@ -270,6 +297,7 @@ export default function Index() {
       await loadTransactions(payload.token);
       await loadPackages();
       await loadEligibility();
+      await loadDailyBonusStatus(payload.token);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Google sign-in failed.");
     } finally {
@@ -300,6 +328,7 @@ export default function Index() {
         await loadTransactions(savedToken);
         await loadPackages();
         await loadEligibility();
+        await loadDailyBonusStatus(savedToken);
         const checkoutSessionId = getCheckoutSessionId();
         if (checkoutSessionId) await confirmPayment(checkoutSessionId, savedToken);
       } catch {
@@ -361,6 +390,7 @@ export default function Index() {
       await loadTransactions(data.token);
       await loadPackages();
       await loadEligibility();
+      await loadDailyBonusStatus(data.token);
       setMessage(authMode === "login" ? "Welcome back to the casino floor." : "Account created with starter coins.");
     } catch (error) {
       const rawMessage = error instanceof Error ? error.message : "Authentication failed.";
@@ -409,6 +439,8 @@ export default function Index() {
       const data = await apiFetch("/wallet/daily-bonus", { method: "POST" });
       setWallet(data.wallet);
       setMessage(data.message);
+      setDailyReady(false);
+      setDailyNext(data.next_claim_at || null);
       await Haptics.notificationAsync(data.claimed ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
       await loadTransactions();
     } catch (error) {
@@ -423,18 +455,20 @@ export default function Index() {
     setSpinning(true);
     setMessage("The mountain reels are spinning...");
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setWinningLines([]);
     const spinTimer = setInterval(() => {
-      const pool = ["7", "BAR", "CROWN", "GEM", "CHERRY", "BELL"];
-      setReels([0, 1, 2].map(() => pool[Math.floor(Math.random() * pool.length)]));
+      setSlotGrid(randomSlotGrid());
     }, 120);
     try {
-      const data = await apiFetch("/game/slots/spin", {
+      const data: SlotSpinResult = await apiFetch("/game/slots/spin", {
         method: "POST",
         body: JSON.stringify({ bet_amount: Number(bet), currency }),
       });
       setTimeout(async () => {
         clearInterval(spinTimer);
-        setReels(data.reels);
+        setSlotGrid(data.grid);
+        setWinningLines(data.winning_lines || []);
+        setJackpotMeter(data.jackpot_meter || jackpotMeter);
         setWallet(data.wallet);
         setMessage(data.message);
         setSpinning(false);
@@ -607,9 +641,9 @@ export default function Index() {
                 <LinearGradient colors={["#2A1515", "#141419"]} style={styles.heroInner}>
                   <Text style={styles.heroKicker}>DAILY BONUS</Text>
                   <Text style={styles.heroTitle}>5,000 GC + 0.50 SC</Text>
-                  <Text style={styles.heroCopy}>Claim once per day and keep the reels alive.</Text>
-                  <Pressable testID="daily-bonus-button" disabled={busy} onPress={claimDaily} style={styles.heroButton}>
-                    <Text style={styles.heroButtonText}>{busy ? "Working..." : "Claim Bonus"}</Text>
+                  <Text style={styles.heroCopy}>{dailyReady ? "Ready now. Tap once to add it to your wallet." : `Claimed today. Next unlock: ${dailyNext ? new Date(dailyNext).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "midnight UTC"}.`}</Text>
+                  <Pressable testID="daily-bonus-button" disabled={busy || !dailyReady} onPress={claimDaily} style={[styles.heroButton, !dailyReady && styles.disabledButton]}>
+                    <Text style={styles.heroButtonText}>{busy ? "Working..." : dailyReady ? "Claim Bonus" : "Claimed Today"}</Text>
                   </Pressable>
                 </LinearGradient>
               </Animated.View>
@@ -631,17 +665,40 @@ export default function Index() {
 
           {screen === "slots" && (
             <View>
-              <SectionTitle title="Flat-Mountain Slots" />
-              <View style={styles.slotCabinet}>
-                <Text style={styles.slotKicker}>{currency === "gc" ? "GOLD COIN MODE" : "SWEEPS COIN MODE"}</Text>
-                <View style={styles.reelRow}>
-                  {reels.map((reel, index) => (
-                    <View key={`${reel}-${index}`} style={styles.reelBox}>
-                      <Text style={styles.reelText}>{reel}</Text>
-                    </View>
-                  ))}
+              <View style={styles.slotTopBar}>
+                <View>
+                  <Text style={styles.slotTitle}>Flat-Mountain Royale</Text>
+                  <Text style={styles.slotSubTitle}>5 reels • 10 paylines • server result</Text>
                 </View>
-                <Text style={styles.slotMessage}>{message}</Text>
+                <View style={styles.jackpotBadge}>
+                  <Text style={styles.jackpotLabel}>GRAND</Text>
+                  <Text style={styles.jackpotValue}>{jackpotMeter.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
+                </View>
+              </View>
+              <View style={styles.slotCabinet}>
+                <LinearGradient colors={["#3A0F12", "#111118", "#050507"]} style={styles.slotMachineFrame}>
+                  <View style={styles.slotMarquee}>
+                    <Ionicons name="flash" size={18} color="#D4AF37" />
+                    <Text style={styles.slotKicker}>{currency === "gc" ? "GOLD COIN MODE" : "SWEEPS COIN MODE"}</Text>
+                    <Ionicons name="flash" size={18} color="#D4AF37" />
+                  </View>
+                  <View style={styles.slotGrid}>
+                    {slotGrid.map((row, rowIndex) => (
+                      <View key={`row-${rowIndex}`} style={styles.slotGridRow}>
+                        {row.map((symbol, colIndex) => {
+                          const isWinning = winningLines.some((line) => colIndex < line.matches && line.pattern[colIndex] === rowIndex);
+                          return <SlotSymbol key={`${rowIndex}-${colIndex}-${symbol}`} symbol={symbol} active={isWinning} spinning={spinning} />;
+                        })}
+                      </View>
+                    ))}
+                  </View>
+                  <View style={styles.machineFooter}>
+                    <Text style={styles.machineFooterText}>BET {Number(bet || 0).toLocaleString()} {currency.toUpperCase()}</Text>
+                    <Text style={styles.machineFooterText}>10 LINES</Text>
+                  </View>
+                </LinearGradient>
+                <Text style={[styles.slotMessage, winningLines.length > 0 && styles.winMessage]}>{message}</Text>
+                <PaylineSummary lines={winningLines} currency={currency} />
               </View>
 
               <View style={styles.currencySwitch}>
@@ -884,6 +941,54 @@ function RuleItem({ title, body }: { title: string; body: string }) {
   );
 }
 
+function SlotSymbol({ symbol, active, spinning }: { symbol: string; active: boolean; spinning: boolean }) {
+  const iconMap: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> = {
+    SEVEN: "numeric-7-box",
+    WILD: "star-four-points",
+    CROWN: "crown",
+    DIAMOND: "diamond-stone",
+    BAR: "gold",
+    BELL: "bell-ring",
+    CHERRY: "fruit-cherries",
+    HORSESHOE: "horseshoe",
+  };
+  const labelMap: Record<string, string> = {
+    SEVEN: "7",
+    WILD: "WILD",
+    CROWN: "CROWN",
+    DIAMOND: "GEM",
+    BAR: "BAR",
+    BELL: "BELL",
+    CHERRY: "CHERRY",
+    HORSESHOE: "LUCK",
+  };
+  return (
+    <View style={[styles.slotCell, active && styles.slotCellWin, spinning && styles.slotCellSpin]}>
+      <MaterialCommunityIcons name={iconMap[symbol] || "cards-diamond"} size={27} color={active ? "#08080A" : "#D4AF37"} />
+      <Text style={[styles.slotCellLabel, active && styles.slotCellLabelWin]}>{labelMap[symbol] || symbol}</Text>
+    </View>
+  );
+}
+
+function PaylineSummary({ lines, currency }: { lines: WinningLine[]; currency: "gc" | "sc" }) {
+  if (!lines.length) {
+    return (
+      <View style={styles.paylinePanel}>
+        <Text style={styles.paylineTitle}>Paylines</Text>
+        <Text style={styles.paylineCopy}>Match 3+ from the left on any active line. WILD substitutes for paying symbols.</Text>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.paylinePanel}>
+      <Text style={styles.paylineTitle}>{lines.length} Winning Line{lines.length > 1 ? "s" : ""}</Text>
+      {lines.slice(0, 3).map((line) => (
+        <Text key={`${line.line}-${line.symbol}`} style={styles.paylineCopy}>Line {line.line}: {line.matches}x {line.symbol} pays {line.win_amount.toLocaleString()} {currency.toUpperCase()}</Text>
+      ))}
+    </View>
+  );
+}
+
 function AdminMetric({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.adminMetric}>
@@ -947,18 +1052,37 @@ const styles = StyleSheet.create({
   heroCopy: { color: "#A1A1AA", fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 18 },
   heroButton: { alignSelf: "flex-start", backgroundColor: "#D4AF37", minHeight: 46, paddingHorizontal: 20, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   heroButtonText: { color: "#08080A", fontWeight: "900" },
+  disabledButton: { backgroundColor: "#5B5B66" },
   sectionTitle: { color: "#FFFFFF", fontSize: 24, fontWeight: "900", marginBottom: 14 },
   gameCard: { minHeight: 124, borderRadius: 22, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.22)", padding: 16, flexDirection: "row", alignItems: "center", gap: 14 },
   gameIcon: { width: 72, height: 72, borderRadius: 20, backgroundColor: "#1F1F26", alignItems: "center", justifyContent: "center" },
   gameTextWrap: { flex: 1 },
   gameTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
   gameCopy: { color: "#A1A1AA", fontSize: 14, lineHeight: 20, marginTop: 5 },
-  slotCabinet: { borderRadius: 28, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.35)", padding: 18, alignItems: "center" },
-  slotKicker: { color: "#D4AF37", fontSize: 12, fontWeight: "900", letterSpacing: 3, marginBottom: 18 },
-  reelRow: { flexDirection: "row", gap: 10 },
-  reelBox: { width: 96, height: 118, borderRadius: 20, backgroundColor: "#F5F1E8", alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "#D4AF37" },
-  reelText: { color: "#08080A", fontSize: 21, fontWeight: "900", textAlign: "center" },
+  slotTopBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14, gap: 12 },
+  slotTitle: { color: "#FFFFFF", fontSize: 24, fontWeight: "900" },
+  slotSubTitle: { color: "#A1A1AA", marginTop: 4, fontSize: 13, fontWeight: "700" },
+  jackpotBadge: { minWidth: 108, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: "#1F1F26", borderWidth: 1, borderColor: "rgba(212,175,55,0.38)", alignItems: "center" },
+  jackpotLabel: { color: "#D4AF37", fontSize: 10, fontWeight: "900", letterSpacing: 2 },
+  jackpotValue: { color: "#FFFFFF", fontWeight: "900", fontSize: 15, marginTop: 2 },
+  slotCabinet: { borderRadius: 28, backgroundColor: "#08080A", borderWidth: 1, borderColor: "rgba(212,175,55,0.35)", padding: 10, alignItems: "center" },
+  slotMachineFrame: { width: "100%", borderRadius: 24, padding: 12, borderWidth: 2, borderColor: "#D4AF37", shadowColor: "#D4AF37", shadowOpacity: 0.25, shadowRadius: 14 },
+  slotMarquee: { minHeight: 38, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.35)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginBottom: 12 },
+  slotKicker: { color: "#D4AF37", fontSize: 12, fontWeight: "900", letterSpacing: 3 },
+  slotGrid: { backgroundColor: "#050507", borderRadius: 18, padding: 7, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" },
+  slotGridRow: { flexDirection: "row", justifyContent: "space-between", gap: 6, marginBottom: 6 },
+  slotCell: { flex: 1, minHeight: 74, borderRadius: 14, backgroundColor: "#F5F1E8", alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#352D18" },
+  slotCellWin: { backgroundColor: "#D4AF37", borderColor: "#FFFFFF", transform: [{ scale: 1.03 }] },
+  slotCellSpin: { opacity: 0.82 },
+  slotCellLabel: { color: "#141419", fontWeight: "900", fontSize: 9, marginTop: 3, letterSpacing: 0.7 },
+  slotCellLabelWin: { color: "#08080A" },
+  machineFooter: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 10, paddingHorizontal: 6 },
+  machineFooterText: { color: "#D4AF37", fontWeight: "900", fontSize: 12, letterSpacing: 1.4 },
   slotMessage: { color: "#A1A1AA", textAlign: "center", marginTop: 18, lineHeight: 21 },
+  winMessage: { color: "#D4AF37", fontWeight: "900" },
+  paylinePanel: { alignSelf: "stretch", borderRadius: 18, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.18)", padding: 14, marginTop: 12 },
+  paylineTitle: { color: "#FFFFFF", fontWeight: "900", fontSize: 15 },
+  paylineCopy: { color: "#A1A1AA", marginTop: 6, lineHeight: 19, fontSize: 13 },
   currencySwitch: { flexDirection: "row", backgroundColor: "#141419", borderRadius: 18, padding: 5, marginTop: 18, borderWidth: 1, borderColor: "rgba(212,175,55,0.16)" },
   currencyButton: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: 14 },
   currencyActiveGold: { backgroundColor: "#FFDF00" },

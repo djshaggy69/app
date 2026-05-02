@@ -51,7 +51,30 @@ COIN_PACKAGES = [
 ]
 PACKAGE_BY_ID = {package["id"]: package for package in COIN_PACKAGES}
 
-SLOT_SYMBOLS = ["7", "BAR", "CROWN", "GEM", "CHERRY", "BELL"]
+SLOT_SYMBOLS = ["SEVEN", "WILD", "CROWN", "DIAMOND", "BAR", "BELL", "CHERRY", "HORSESHOE"]
+SLOT_SYMBOL_WEIGHTS = [3, 4, 6, 8, 12, 16, 22, 29]
+SLOT_PAYLINES = [
+    [1, 1, 1, 1, 1],
+    [0, 0, 0, 0, 0],
+    [2, 2, 2, 2, 2],
+    [0, 1, 2, 1, 0],
+    [2, 1, 0, 1, 2],
+    [0, 0, 1, 2, 2],
+    [2, 2, 1, 0, 0],
+    [1, 0, 0, 0, 1],
+    [1, 2, 2, 2, 1],
+    [0, 1, 1, 1, 2],
+]
+SLOT_PAYOUTS = {
+    "SEVEN": {3: 20, 4: 100, 5: 750},
+    "WILD": {3: 12, 4: 60, 5: 300},
+    "CROWN": {3: 10, 4: 45, 5: 180},
+    "DIAMOND": {3: 8, 4: 35, 5: 120},
+    "BAR": {3: 5, 4: 22, 5: 80},
+    "BELL": {3: 4, 4: 16, 5: 50},
+    "CHERRY": {3: 3, 4: 10, 5: 30},
+    "HORSESHOE": {3: 2, 4: 6, 5: 18},
+}
 
 
 # Define Models
@@ -112,6 +135,11 @@ class SpinRequest(BaseModel):
 
 class SpinResponse(BaseModel):
     reels: list[str]
+    grid: list[list[str]]
+    winning_lines: list[dict]
+    total_bet: float
+    line_count: int
+    jackpot_meter: float
     win_amount: float
     is_win: bool
     is_jackpot: bool
@@ -124,6 +152,7 @@ class DailyBonusResponse(BaseModel):
     message: str
     gold_coins: float
     sweeps_coins: float
+    next_claim_at: str | None = None
     wallet: WalletResponse
 
 
@@ -526,12 +555,15 @@ async def daily_bonus(user: UserResponse = Depends(current_user)):
     claim_day = datetime.now(timezone.utc).date().isoformat()
     existing = await db.daily_claims.find_one({"user_id": user.user_id, "claim_day": claim_day}, {"_id": 0})
     wallet_before = await get_wallet(user.user_id)
+    tomorrow = datetime.now(timezone.utc).date() + timedelta(days=1)
+    next_claim_at = datetime(tomorrow.year, tomorrow.month, tomorrow.day, tzinfo=timezone.utc).isoformat()
     if existing:
         return DailyBonusResponse(
             claimed=False,
-            message="Daily bonus already claimed. Come back tomorrow.",
+            message="Daily bonus already claimed. Next bonus unlocks at midnight UTC.",
             gold_coins=0,
             sweeps_coins=0,
+            next_claim_at=next_claim_at,
             wallet=wallet_before,
         )
 
@@ -551,7 +583,25 @@ async def daily_bonus(user: UserResponse = Depends(current_user)):
         message="Daily bonus claimed.",
         gold_coins=gc_bonus,
         sweeps_coins=sc_bonus,
+        next_claim_at=next_claim_at,
         wallet=WalletResponse(**wallet_doc),
+    )
+
+
+@api_router.get("/wallet/daily-bonus/status", response_model=DailyBonusResponse)
+async def daily_bonus_status(user: UserResponse = Depends(current_user)):
+    claim_day = datetime.now(timezone.utc).date().isoformat()
+    existing = await db.daily_claims.find_one({"user_id": user.user_id, "claim_day": claim_day}, {"_id": 0})
+    tomorrow = datetime.now(timezone.utc).date() + timedelta(days=1)
+    next_claim_at = datetime(tomorrow.year, tomorrow.month, tomorrow.day, tzinfo=timezone.utc).isoformat()
+    wallet_current = await get_wallet(user.user_id)
+    return DailyBonusResponse(
+        claimed=not bool(existing),
+        message="Daily bonus ready." if not existing else "Daily bonus already claimed. Next bonus unlocks at midnight UTC.",
+        gold_coins=5000.0 if not existing else 0,
+        sweeps_coins=0.5 if not existing else 0,
+        next_claim_at=next_claim_at,
+        wallet=wallet_current,
     )
 
 
@@ -900,34 +950,56 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
     if not wallet_after_bet:
         raise HTTPException(status_code=400, detail="Insufficient balance")
 
-    await record_transaction(user.user_id, "slot_bet", input_data.currency, -bet, wallet_after_bet[currency_field], "Flat-Mountain Slots wager")
+    await record_transaction(user.user_id, "slot_bet", input_data.currency, -bet, wallet_after_bet[currency_field], "Flat-Mountain Royale wager")
 
-    win_chance = 0.20 if input_data.currency == "gc" else 0.12
-    jackpot_chance = 0.015 if input_data.currency == "gc" else 0.008
-    is_win = random.random() < win_chance
-    is_jackpot = is_win and random.random() < jackpot_chance
+    line_count = len(SLOT_PAYLINES)
+    line_bet = bet / line_count
+    reels_columns = [random.choices(SLOT_SYMBOLS, weights=SLOT_SYMBOL_WEIGHTS, k=3) for _ in range(5)]
 
-    if is_jackpot:
-        symbol = random.choice(SLOT_SYMBOLS[:4])
-        reels = [symbol, symbol, symbol]
-        multiplier = 25
-    elif is_win:
-        symbol = random.choice(SLOT_SYMBOLS)
-        other = random.choice([s for s in SLOT_SYMBOLS if s != symbol])
-        reels = [symbol, symbol, other]
-        random.shuffle(reels)
-        multiplier = random.choice([1.5, 2, 3, 5])
-    else:
-        if random.random() < 0.24:
-            symbol = random.choice(SLOT_SYMBOLS)
-            other = random.choice([s for s in SLOT_SYMBOLS if s != symbol])
-            reels = [symbol, symbol, other]
-            random.shuffle(reels)
-        else:
-            reels = random.sample(SLOT_SYMBOLS, 3)
-        multiplier = 0
+    # Add occasional near-miss/feature shaping for a more recognizable slot feel without client-side control.
+    feature_roll = random.random()
+    if feature_roll < 0.16:
+        line_index = random.randrange(line_count)
+        target = random.choices(SLOT_SYMBOLS[2:], weights=SLOT_SYMBOL_WEIGHTS[2:], k=1)[0]
+        match_count = random.choices([3, 4, 5], weights=[80, 17, 3], k=1)[0]
+        for reel_index in range(match_count):
+            row_index = SLOT_PAYLINES[line_index][reel_index]
+            reels_columns[reel_index][row_index] = target
+        if match_count < 5:
+            next_row = SLOT_PAYLINES[line_index][match_count]
+            reels_columns[match_count][next_row] = random.choice([s for s in SLOT_SYMBOLS if s != target and s != "WILD"])
 
-    win_amount = round(bet * multiplier, 2)
+    winning_lines = []
+    win_amount = 0.0
+    for index, line in enumerate(SLOT_PAYLINES):
+        line_symbols = [reels_columns[reel_index][row_index] for reel_index, row_index in enumerate(line)]
+        base_symbol = next((symbol for symbol in line_symbols if symbol != "WILD"), "WILD")
+        match_count = 0
+        for symbol in line_symbols:
+            if symbol == base_symbol or symbol == "WILD":
+                match_count += 1
+            else:
+                break
+        if match_count >= 3:
+            multiplier = SLOT_PAYOUTS.get(base_symbol, {}).get(match_count, 0)
+            line_win = round(line_bet * multiplier, 2)
+            if line_win > 0:
+                win_amount += line_win
+                winning_lines.append({
+                    "line": index + 1,
+                    "pattern": line,
+                    "symbol": base_symbol,
+                    "matches": match_count,
+                    "multiplier": multiplier,
+                    "win_amount": line_win,
+                })
+
+    grid = [[reels_columns[col][row] for col in range(5)] for row in range(3)]
+    reels = grid[1]
+    win_amount = round(win_amount, 2)
+    is_win = win_amount > 0
+    is_jackpot = any(line["matches"] == 5 and line["symbol"] in ["SEVEN", "WILD"] for line in winning_lines)
+    jackpot_meter = round(250000 + (await db.game_sessions.count_documents({"game": "flat_mountain_royale"}) * 137) % 750000, 2)
     final_wallet = wallet_after_bet
     if win_amount > 0:
         final_wallet = await db.wallets.find_one_and_update(
@@ -936,15 +1008,17 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
             projection={"_id": 0},
             return_document=ReturnDocument.AFTER,
         )
-        await record_transaction(user.user_id, "slot_win", input_data.currency, win_amount, final_wallet[currency_field], "Flat-Mountain Slots win")
+        await record_transaction(user.user_id, "slot_win", input_data.currency, win_amount, final_wallet[currency_field], "Flat-Mountain Royale win")
 
     await db.game_sessions.insert_one({
         "game_session_id": f"spin_{uuid.uuid4().hex[:16]}",
         "user_id": user.user_id,
-        "game": "flat_mountain_slots",
+        "game": "flat_mountain_royale",
         "currency": input_data.currency,
         "bet_amount": bet,
         "reels": reels,
+        "grid": grid,
+        "winning_lines": winning_lines,
         "win_amount": win_amount,
         "is_jackpot": is_jackpot,
         "created_at": now_iso(),
@@ -954,12 +1028,18 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
     if is_jackpot:
         message = f"Royal jackpot! You won {win_amount:g} {unit}."
     elif is_win:
-        message = f"Elegant hit! You won {win_amount:g} {unit}."
+        line_text = "line" if len(winning_lines) == 1 else "lines"
+        message = f"{len(winning_lines)} winning {line_text}! You won {win_amount:g} {unit}."
     else:
-        message = "So close. The mountain reels are warming up."
+        message = "No payline hit. Try the next spin."
 
     return SpinResponse(
         reels=reels,
+        grid=grid,
+        winning_lines=winning_lines,
+        total_bet=bet,
+        line_count=line_count,
+        jackpot_meter=jackpot_meter,
         win_amount=win_amount,
         is_win=is_win,
         is_jackpot=is_jackpot,

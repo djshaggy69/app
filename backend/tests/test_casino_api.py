@@ -108,6 +108,7 @@ def test_daily_bonus_once_and_wallet_update(api_client, valid_base_url, auth_tok
     )
     assert claim.status_code == 200
     claim_data = claim.json()
+    assert "next_claim_at" in claim_data
 
     post = api_client.get(
         f"{valid_base_url}/api/auth/me",
@@ -134,7 +135,11 @@ def test_slots_spin_gc_and_sc(api_client, valid_base_url, auth_token_existing_us
     )
     assert gc_spin.status_code == 200
     gc_data = gc_spin.json()
-    assert len(gc_data["reels"]) == 3
+    assert len(gc_data["reels"]) == 5
+    assert len(gc_data["grid"]) == 3
+    assert all(len(row) == 5 for row in gc_data["grid"])
+    assert gc_data["line_count"] == 10
+    assert isinstance(gc_data["winning_lines"], list)
     assert gc_data["wallet"]["gold_coins"] >= 0
 
     sc_spin = api_client.post(
@@ -145,7 +150,9 @@ def test_slots_spin_gc_and_sc(api_client, valid_base_url, auth_token_existing_us
     )
     assert sc_spin.status_code == 200
     sc_data = sc_spin.json()
-    assert len(sc_data["reels"]) == 3
+    assert len(sc_data["reels"]) == 5
+    assert len(sc_data["grid"]) == 3
+    assert sc_data["line_count"] == 10
     assert sc_data["wallet"]["sweeps_coins"] >= 0
 
 
