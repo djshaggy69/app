@@ -34,6 +34,7 @@ User has a casino starter and approved building the recommended next step: a mob
 - Added location eligibility controls with safe default restricted states: CT, ID, MI, MT, NV, WA.
 - Added payout-method collection during redemption submission for bank transfer and debit card paths, storing masked payout summaries for admin review.
 - Expanded admin redemption workflow to compliance review → payout pending → mark paid, with denial/refund support from pending or payout states.
+- Fixed Google login redirect/callback handling: web now redirects in-place to Emergent Auth, callback accepts hash or query `session_id`, duplicate Google session tokens upsert safely, and failed callbacks clear `session_id` from the URL.
 
 ## Testing Summary
 - Self-tested backend via curl/register/login/me/daily bonus/GC spin/SC spin/transactions.
@@ -42,6 +43,7 @@ User has a casino starter and approved building the recommended next step: a mob
 - Testing agent verified backend + frontend flows with 100% success in `/app/test_reports/iteration_1.json`.
 - Follow-up regression tests for admin/redemptions/payments: self-tested `17 passed` across `/app/backend/tests/test_admin_redemption_payments.py` and `/app/backend/tests/test_casino_api.py`.
 - Eligibility/redemption payout testing: `23 passed` across admin/payment, casino, and eligibility suites; testing agent also verified mobile controls and saved `/app/test_reports/iteration_3.json`.
+- Google auth fix testing: `26 passed` across regression suites, Google redirect verified to Emergent Auth, invalid callback cleanup verified, and testing report saved in `/app/test_reports/iteration_4.json`.
 
 ## Remaining Backlog
 ### P0

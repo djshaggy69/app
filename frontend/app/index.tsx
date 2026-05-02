@@ -273,6 +273,7 @@ export default function Index() {
         } catch (error) {
           setMessage(error instanceof Error ? error.message : "Google sign-in failed.");
         } finally {
+          clearGoogleSessionFromUrl();
           setLoading(false);
         }
         return;
