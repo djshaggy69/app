@@ -102,10 +102,289 @@
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
 
-user_problem_statement: "Build a social casino app with multiple games including Blackjack, Slots (Gold Mine Royale), and Fishing Royale Live, with multiplayer support, dual currency (GC/SC), high-quality graphics, fish swimming animations, cannon projectiles, admin compliance settings, and fixes for deprecation warnings."
+user_problem_statement: "Build a social casino app with multiple games including Blackjack, Slots (Gold Mine Royale), Fishing Royale Live, Live Roulette (American wheel, shared table), and Three Card Poker (with Pair Plus side bet), with multiplayer support, dual currency (GC/SC), high-quality graphics, admin compliance settings."
 
 backend:
+  - task: "Roulette Tables API - GET /api/game/roulette/tables"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Implemented in previous session. Creates 3 roulette tables if none exist. Returns table summaries. Backend confirmed running. Frontend now wired up."
+
+  - task: "Roulette Join Table - POST /api/game/roulette/join"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Join a specific table or quick-join."
+
+  - task: "Roulette Place Bet - POST /api/game/roulette/bet"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Place inside or outside bet. Verified via screenshot - bet placed on RED shows chip overlay."
+
+  - task: "Roulette Spin - POST /api/game/roulette/spin"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Spin wheel, calculate winners, credit winnings."
+
+  - task: "Roulette New Round - POST /api/game/roulette/new-round"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Reset table to betting phase."
+
+  - task: "Poker Tables API - GET /api/game/poker/tables"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Creates 3 poker tables if none exist. Returns table summaries."
+
+  - task: "Poker Join Table - POST /api/game/poker/join"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Join poker table."
+
+  - task: "Poker Place Bet - POST /api/game/poker/bet"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Place ante + optional pair plus bet."
+
+  - task: "Poker Deal - POST /api/game/poker/deal"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Deal 3 cards to player and 3 to dealer (1 face down)."
+
+  - task: "Poker Action - POST /api/game/poker/action"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Play or fold vs dealer. Dealer must qualify with Q-high or better. Pair Plus resolved independently."
+
   - task: "Blackjack Tables API - GET /api/game/blackjack/tables"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Returns 3 tables with correct structure."
+
+  - task: "Existing Slots API"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Existing slots game - verified working from previous session"
+
+  - task: "Existing Fishing API"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Existing fishing game - verified working from previous session"
+
+frontend:
+  - task: "Live Roulette Game UI - Lobby + Table"
+    implemented: true
+    working: "NA"
+    file: "src/games/RouletteGame.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "RouletteGame component wired into index.tsx. SVG American wheel renders. Betting grid with 0/00, numbers, outside bets. GC/SC toggle. Bet amount controls. SPIN button. Verified lobby shows 3 tables and joining table shows wheel + betting grid via screenshot. Token bug fixed (was using wrong AsyncStorage key)."
+
+  - task: "Lobby Roulette Card with Wheel Icon"
+    implemented: true
+    working: "NA"
+    file: "app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Added Live Roulette lobby card with custom SVG RouletteWheelIcon (8 colored sectors). Verified visible in lobby screenshot."
+
+  - task: "Three Card Poker Game UI - Lobby + Table"
+    implemented: true
+    working: "NA"
+    file: "src/games/PokerGame.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "PokerGame component wired into index.tsx. Shows Pair Plus payout table in lobby. Table shows dealer face-down cards, player hand slots, ante/pair-plus inputs, and Place Bets button. Verified lobby and table join via screenshot."
+
+  - task: "Lobby Poker Card with Table Icon"
+    implemented: true
+    working: "NA"
+    file: "app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Added Three Card Poker lobby card with PokerTableIcon (green oval + spade). Verified visible in lobby screenshot."
+
+  - task: "All 5 Games Accessible from Lobby"
+    implemented: true
+    working: "NA"
+    file: "app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "AppScreen type updated to include roulette and poker. Both games render when screen state is set. Lobby cards present for all 5 games. Verified via screenshot - all 5 game cards visible in lobby."
+
+  - task: "Blackjack Game UI"
+    implemented: true
+    working: true
+    file: "src/games/BlackjackGame.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Full blackjack game - verified working from previous session."
+
+  - task: "FishingGame.tsx with animations"
+    implemented: true
+    working: true
+    file: "src/games/FishingGame.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Extracted with fish swimming + cannon projectile animations."
+
+  - task: "SlotsGame.tsx extraction"
+    implemented: true
+    working: true
+    file: "src/games/SlotsGame.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Extracted from index.tsx - verified working."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 4
+  run_ui: true
+
+test_plan:
+  current_focus:
+    - "Live Roulette Game UI - Lobby + Table"
+    - "Lobby Roulette Card with Wheel Icon"
+    - "Three Card Poker Game UI - Lobby + Table"
+    - "Lobby Poker Card with Table Icon"
+    - "All 5 Games Accessible from Lobby"
+    - "Roulette Tables API - GET /api/game/roulette/tables"
+    - "Roulette Place Bet - POST /api/game/roulette/bet"
+    - "Roulette Spin - POST /api/game/roulette/spin"
+    - "Poker Tables API - GET /api/game/poker/tables"
+    - "Poker Place Bet - POST /api/game/poker/bet"
+    - "Poker Deal - POST /api/game/poker/deal"
+    - "Poker Action - POST /api/game/poker/action"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    - agent: "main"
+      message: "NEW SESSION: Wired up Live Roulette and Three Card Poker games into the app. Key changes: (1) Fixed token key bug in RouletteGame.tsx and PokerGame.tsx - was using 'casino_token' but app uses 'flat_mountain_session_token'. Fixed by passing token as prop from index.tsx. (2) Added imports, AppScreen type updates ('roulette' | 'poker'), screen render blocks, and lobby cards in index.tsx. (3) Created SVG RouletteWheelIcon (8 sectors, gold/dark aesthetic) and PokerTableIcon (green oval + spade). (4) Verified via screenshots: lobby shows all 5 games, Roulette lobby shows 3 BETTING tables, Roulette table shows SVG wheel + full betting grid, bet on RED works (chip overlay shows). Poker lobby shows Pair Plus payout table + 3 OPEN tables, joining table shows dealer cards + ante/pair-plus inputs. Test credentials: email=test.player.1777681350@example.com password=Password123!. Please test: (a) frontend UI navigation to all 5 games, (b) roulette full flow (join→bet→spin→result), (c) poker full flow (join→bet→deal→play/fold→result). Backend URL: https://sweeps-social.preview.emergentagent.com/api"
     implemented: true
     working: true
     file: "server.py"

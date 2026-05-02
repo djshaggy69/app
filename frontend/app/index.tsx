@@ -3,11 +3,14 @@ import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import BlackjackGame from "../src/games/BlackjackGame";
 import FishingGame from "../src/games/FishingGame";
 import SlotsGame from "../src/games/SlotsGame";
+import RouletteGame from "../src/games/RouletteGame";
+import PokerGame from "../src/games/PokerGame";
 import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { LinearGradient } from "expo-linear-gradient";
+import Svg, { Circle, Path } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -28,7 +31,7 @@ import {
 type Wallet = { user_id: string; gold_coins: number; sweeps_coins: number; updated_at: string };
 type User = { user_id: string; email: string; name: string; picture?: string | null; provider: string; role: "player" | "admin"; created_at: string };
 type AuthPayload = { token: string; user: User; wallet: Wallet };
-type AppScreen = "lobby" | "slots" | "fishing" | "blackjack" | "store" | "redeem" | "activity" | "rules" | "admin";
+type AppScreen = "lobby" | "slots" | "fishing" | "blackjack" | "roulette" | "poker" | "store" | "redeem" | "activity" | "rules" | "admin";
 type Transaction = {
   transaction_id: string;
   type: string;
@@ -863,6 +866,28 @@ export default function Index() {
     );
   }
 
+  if (screen === "roulette") {
+    return (
+      <RouletteGame
+        token={token!}
+        wallet={wallet!}
+        setWallet={(w) => setWallet(w)}
+        onBack={() => setScreen("lobby")}
+      />
+    );
+  }
+
+  if (screen === "poker") {
+    return (
+      <PokerGame
+        token={token!}
+        wallet={wallet!}
+        setWallet={(w) => setWallet(w)}
+        onBack={() => setScreen("lobby")}
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <LinearGradient colors={["#08080A", "#140909", "#08080A"]} style={styles.screen}>
@@ -923,6 +948,32 @@ export default function Index() {
                   <View style={styles.gameTextWrap}>
                     <Text style={styles.gameTitle}>Live Blackjack</Text>
                     <Text style={styles.gameCopy}>Multiplayer tables • Hit, Stand, Double Down • Beat the dealer.</Text>
+                  </View>
+                  <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View>
+                </LinearGradient>
+              </Pressable>
+
+              <Pressable testID="open-roulette" onPress={() => setScreen("roulette")} style={({ pressed }) => [styles.liveFeatureCard, pressed && styles.pressed]}>
+                <LinearGradient colors={["#2A0808", "#1A0D00"]} style={styles.liveFeatureInner}>
+                  <View style={[styles.liveFeatureIcon, { backgroundColor: "rgba(192,57,43,0.12)", borderColor: "rgba(212,175,55,0.35)" }]}>
+                    <RouletteWheelIcon />
+                  </View>
+                  <View style={styles.gameTextWrap}>
+                    <Text style={styles.gameTitle}>Live Roulette</Text>
+                    <Text style={styles.gameCopy}>American wheel • Shared table • Inside & outside bets.</Text>
+                  </View>
+                  <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View>
+                </LinearGradient>
+              </Pressable>
+
+              <Pressable testID="open-poker" onPress={() => setScreen("poker")} style={({ pressed }) => [styles.liveFeatureCard, pressed && styles.pressed]}>
+                <LinearGradient colors={["#10003A", "#0A0020"]} style={styles.liveFeatureInner}>
+                  <View style={[styles.liveFeatureIcon, { backgroundColor: "rgba(155,92,255,0.12)", borderColor: "rgba(155,92,255,0.35)" }]}>
+                    <PokerTableIcon />
+                  </View>
+                  <View style={styles.gameTextWrap}>
+                    <Text style={styles.gameTitle}>Three Card Poker</Text>
+                    <Text style={styles.gameCopy}>Pair Plus side bet • Play or Fold vs dealer • Live tables.</Text>
                   </View>
                   <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View>
                 </LinearGradient>
@@ -1208,6 +1259,36 @@ function AdminMetric({ label, value }: { label: string; value: string }) {
     <View style={styles.adminMetric}>
       <Text style={styles.walletLabel}>{label}</Text>
       <Text style={styles.adminMetricValue}>{value}</Text>
+    </View>
+  );
+}
+
+function RouletteWheelIcon() {
+  const sectors = ["#C0392B","#1a1a2e","#C0392B","#1B6B35","#C0392B","#1a1a2e","#C0392B","#1B6B35"];
+  const r = 15, cx = 17, cy = 17;
+  const paths = sectors.map((color, i) => {
+    const start = ((i * 45) - 90) * Math.PI / 180;
+    const end = (((i + 1) * 45) - 90) * Math.PI / 180;
+    const x1 = (cx + r * Math.cos(start)).toFixed(1);
+    const y1 = (cy + r * Math.sin(start)).toFixed(1);
+    const x2 = (cx + r * Math.cos(end)).toFixed(1);
+    const y2 = (cy + r * Math.sin(end)).toFixed(1);
+    return { color, d: `M${cx},${cy} L${x1},${y1} A${r},${r} 0 0,1 ${x2},${y2}Z` };
+  });
+  return (
+    <Svg width={34} height={34}>
+      {paths.map((p, i) => <Path key={i} d={p.d} fill={p.color} stroke="#B8860B" strokeWidth={0.8} />)}
+      <Circle cx={String(cx)} cy={String(cy)} r="5" fill="#0D0D14" stroke="#FFD700" strokeWidth="1.5" />
+    </Svg>
+  );
+}
+
+function PokerTableIcon() {
+  return (
+    <View style={{ width: 34, height: 34, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 32, height: 22, borderRadius: 11, backgroundColor: "#145A32", borderWidth: 2, borderColor: "#D4AF37", alignItems: "center", justifyContent: "center" }}>
+        <MaterialCommunityIcons name="cards-spade" size={16} color="#C084FC" />
+      </View>
     </View>
   );
 }

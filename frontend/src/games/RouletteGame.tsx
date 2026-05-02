@@ -212,16 +212,22 @@ function RouletteTableCard({ table, onJoin }: { table: any; onJoin: () => void }
 export default function RouletteGame({
   wallet,
   onBack,
+  token: tokenProp,
+  setWallet: setWalletProp,
 }: {
   wallet: Wallet;
   onBack: () => void;
+  token?: string;
+  setWallet?: (w: Wallet) => void;
 }) {
   const insets = useSafeAreaInsets();
   const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || "";
-  const [token, setToken] = useState<string | null>(null);
+  const token = tokenProp || null;
   const [tables, setTables] = useState<any[]>([]);
   const [room, setRoom] = useState<any | null>(null);
-  const [walletState, setWalletState] = useState<Wallet>(wallet);
+  const [walletStateInner, setWalletStateInner] = useState<Wallet>(wallet);
+  const walletState = walletStateInner;
+  const setWalletState = (w: Wallet) => { setWalletStateInner(w); setWalletProp?.(w); };
   const [currency, setCurrency] = useState<"gc" | "sc">("gc");
   const [betAmount, setBetAmount] = useState(100);
   const [myBets, setMyBets] = useState<{ bet_type: string; value?: string; amount: number; currency: string }[]>([]);
@@ -245,16 +251,9 @@ export default function RouletteGame({
     return data;
   }, [token, API_BASE]);
 
-  // Get token from AsyncStorage
   useEffect(() => {
-    import("@react-native-async-storage/async-storage").then(({ default: AsyncStorage }) => {
-      AsyncStorage.getItem("casino_token").then(t => { if (t) setToken(t); });
-    });
+    loadTables();
   }, []);
-
-  useEffect(() => {
-    if (token) loadTables();
-  }, [token]);
 
   // Poll room state when in a game
   useEffect(() => {

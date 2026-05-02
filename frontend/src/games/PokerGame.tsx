@@ -94,16 +94,22 @@ function PokerTableCard({ table, onJoin }: { table: any; onJoin: () => void }) {
 export default function PokerGame({
   wallet,
   onBack,
+  token: tokenProp,
+  setWallet: setWalletProp,
 }: {
   wallet: Wallet;
   onBack: () => void;
+  token?: string;
+  setWallet?: (w: Wallet) => void;
 }) {
   const insets = useSafeAreaInsets();
   const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || "";
-  const [token, setToken] = useState<string | null>(null);
+  const token = tokenProp || null;
   const [tables, setTables] = useState<any[]>([]);
   const [room, setRoom] = useState<any | null>(null);
-  const [walletState, setWalletState] = useState<Wallet>(wallet);
+  const [walletStateInner, setWalletStateInner] = useState<Wallet>(wallet);
+  const walletState = walletStateInner;
+  const setWalletState = (w: Wallet) => { setWalletStateInner(w); setWalletProp?.(w); };
   const [currency, setCurrency] = useState<"gc" | "sc">("gc");
   const [anteInput, setAnteInput] = useState("100");
   const [pairPlusInput, setPairPlusInput] = useState("50");
@@ -124,13 +130,7 @@ export default function PokerGame({
     return data;
   }, [token, API_BASE]);
 
-  useEffect(() => {
-    import("@react-native-async-storage/async-storage").then(({ default: AsyncStorage }) => {
-      AsyncStorage.getItem("casino_token").then(t => { if (t) setToken(t); });
-    });
-  }, []);
-
-  useEffect(() => { if (token) loadTables(); }, [token]);
+  useEffect(() => { loadTables(); }, []);
 
   // Poll room
   useEffect(() => {

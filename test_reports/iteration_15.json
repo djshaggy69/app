@@ -1,0 +1,61 @@
+{
+  "summary": "Tested Live Roulette and Three Card Poker - both new games added this session. All 20 backend API tests passed. Frontend: lobby shows all 5 game cards, Roulette and Poker navigation/gameplay fully verified end-to-end.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "Roulette/Poker lobby cards (index.tsx)",
+        "issue": "Both game cards extend below the bottom tab bar (cards start at y=781, tab bar at y=767 on 390x844 viewport). Normal mouse click fails - requires JS .click() to trigger navigation. The cards are technically accessible but partially obscured by the tab bar overlay.",
+        "testID": "open-roulette / open-poker",
+        "priority": "MEDIUM"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {
+        "component": "RouletteGame.tsx + PokerGame.tsx",
+        "issue": "Critical interactive elements (Join Table button, SPIN button, Place Bets button, Deal Cards button, PLAY/FOLD buttons) have no testID attributes. This makes automated testing difficult and should be fixed for testability."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_roulette_poker_api.py",
+    "/app/test_reports/pytest/pytest_results_iteration15_roulette_poker.xml",
+    ".screenshots/it15_lobby.jpeg",
+    ".screenshots/it15_roulette_lobby.jpeg",
+    ".screenshots/it15_roulette_game_joined.jpeg",
+    ".screenshots/it15_red_bet.jpeg",
+    ".screenshots/it15_spin_result.jpeg",
+    ".screenshots/it15_poker_lobby_full.jpeg",
+    ".screenshots/it15_poker_game.jpeg",
+    ".screenshots/it15_poker_cards_dealt.jpeg",
+    ".screenshots/it15_poker_result.jpeg"
+  ],
+  "action_items": [
+    "Add testID attributes to interactive game elements in RouletteGame.tsx: 'join-table-btn', 'spin-btn', 'red-bet-btn', 'black-bet-btn'",
+    "Add testID attributes to interactive elements in PokerGame.tsx: 'join-table-btn', 'place-bets-btn', 'deal-cards-btn', 'play-btn', 'fold-btn', 'new-round-btn'",
+    "OPTIONAL: Ensure the Roulette and Poker lobby cards in index.tsx scroll far enough that they are fully above the tab bar when clicked (or use a bottom padding in the ScrollView contentContainerStyle to compensate for tab bar height)"
+  ],
+  "critical_code_review_comments": [
+    "RouletteGame.tsx and PokerGame.tsx do not have testID attributes on any interactive buttons - makes testing unreliable",
+    "The scroll position of Roulette/Poker lobby cards puts them partially/fully behind the bottom tab bar. The ScrollView in the lobby may need paddingBottom to ensure last items are fully above tabs.",
+    "index.tsx is >1200 lines and growing - should be split into smaller files as noted in prior iterations"
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_roulette_poker_api.py",
+    "/app/test_reports/iteration_15.json"
+  ],
+  "success_rate": {
+    "backend": "100% (20/20 tests passed)",
+    "frontend": "100% (all requested flows verified: lobby cards, SVG icons, roulette table list, roulette game with betting grid + spin, poker table list with Pair Plus, poker game with deal/play/fold, back buttons)"
+  },
+  "seed_data_creation": "No new seed data. Used test.player.1777681350@example.com (GC balance changed from 28,880 → 29,130 due to roulette win +100 and poker win +400 minus bets).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Roulette and Poker fully working. Key finding: lobby cards (open-roulette, open-poker) are positioned partially below the tab bar on 390x844, requiring JS .click() instead of mouse click for Playwright. All game flows tested: Roulette spin (won 100 on RED 34), Poker full round (won +400 GC with High Card vs Dealer High Card qualifying). Token prop fix verified working - both games receive token correctly. Back button: Roulette game→lobby (direct), Poker game→table list→main lobby (two clicks).",
+  "rca_of_issue": "Lobby cards overlap with tab bar: The main lobby ScrollView doesn't have sufficient paddingBottom to account for the tab bar height (~60px), causing the last 1-2 items to be rendered behind the tabs. The cards are still accessible via JS .click() since the React Native onPress handler fires regardless of visual occlusion."
+}
