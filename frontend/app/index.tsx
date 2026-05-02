@@ -60,7 +60,9 @@ type SlotBonusStatus = { free_spins_remaining: number; bonus_multiplier: number;
 type Celebration = { title: string; subtitle: string; type: "win" | "big" | "bonus" | "jackpot" } | null;
 type FishingFish = { fish_id: string; type: string; name: string; multiplier: number; difficulty: number; color: string; size: number; x: number; y: number; direction: number; speed: number };
 type FishingPlayer = { user_id: string; name: string; score: number; shots: number; hits: number; last_seen: string };
-type FishingRoom = { room_id: string; name: string; status: "open" | "closed"; fish: FishingFish[]; players: FishingPlayer[]; jackpot_meter: number; server_time: string; wallet: Wallet };
+type FishingTable = { room_id: string; name: string; status: "open" | "closed"; seats_taken: number; max_players: number; players: FishingPlayer[]; jackpot_meter: number; min_gc_shot: number; min_sc_shot: number };
+type FishingSeat = { seat: number; occupied: boolean; player?: FishingPlayer | null };
+type FishingRoom = { room_id: string; name: string; status: "open" | "closed"; fish: FishingFish[]; players: FishingPlayer[]; max_players: number; seat_map: FishingSeat[]; jackpot_meter: number; server_time: string; wallet: Wallet };
 type AdminSummary = {
   users: number;
   pending_redemptions: number;
@@ -155,6 +157,7 @@ export default function Index() {
   const [autoSpin, setAutoSpin] = useState(false);
   const [turboMode, setTurboMode] = useState(false);
   const [fishingRoom, setFishingRoom] = useState<FishingRoom | null>(null);
+  const [fishingTables, setFishingTables] = useState<FishingTable[]>([]);
   const [fishingBet, setFishingBet] = useState("25");
   const [fishingBusy, setFishingBusy] = useState(false);
   const [fishingMessage, setFishingMessage] = useState("Join the live reef and fire at high-value fish.");
@@ -266,12 +269,27 @@ export default function Index() {
     }
   };
 
-  const joinFishingRoom = async (authToken = token) => {
+  const loadFishingTables = async (authToken = token) => {
     if (!authToken) return;
     try {
-      const data: FishingRoom = await apiFetch("/game/fishing/join", { method: "POST" }, authToken);
+      const data = await apiFetch("/game/fishing/tables", {}, authToken);
+      setFishingTables(data.tables || []);
+      setWallet(data.wallet);
+    } catch (error) {
+      setFishingMessage(error instanceof Error ? error.message : "Fishing tables failed to load.");
+    }
+  };
+
+  const joinFishingRoom = async (roomId?: string, authToken = token) => {
+    if (!authToken) return;
+    try {
+      const data: FishingRoom = await apiFetch("/game/fishing/join", {
+        method: "POST",
+        body: JSON.stringify({ room_id: roomId }),
+      }, authToken);
       setFishingRoom(data);
       setWallet(data.wallet);
+      setFishingMessage(`Joined ${data.name}. Tap fish to fire.`);
     } catch (error) {
       setFishingMessage(error instanceof Error ? error.message : "Fishing room failed to load.");
     }
@@ -605,8 +623,12 @@ export default function Index() {
 
   useEffect(() => {
     if (screen !== "fishing" || !token) return undefined;
-    joinFishingRoom();
-    const timer = setInterval(() => refreshFishingRoom(), 1600);
+    if (fishingRoom?.room_id) {
+      const timer = setInterval(() => refreshFishingRoom(), 1600);
+      return () => clearInterval(timer);
+    }
+    loadFishingTables();
+    const timer = setInterval(() => loadFishingTables(), 3500);
     return () => clearInterval(timer);
   }, [screen, token, fishingRoom?.room_id]);
 
@@ -781,6 +803,7 @@ export default function Index() {
     return (
       <FullScreenFishingGame
         wallet={wallet}
+        tables={fishingTables}
         room={fishingRoom}
         currency={currency}
         setCurrency={setCurrency}
@@ -789,11 +812,19 @@ export default function Index() {
         busy={fishingBusy}
         message={fishingMessage}
         hitState={fishingHit}
+        joinTable={(roomId) => joinFishingRoom(roomId)}
         shootFish={shootFish}
         celebration={celebration}
         celebrateScale={celebrateScale}
         celebrateOpacity={celebrateOpacity}
-        onBack={() => setScreen("lobby")}
+        onBack={() => {
+          if (fishingRoom) {
+            setFishingRoom(null);
+            loadFishingTables();
+          } else {
+            setScreen("lobby");
+          }
+        }}
       />
     );
   }
@@ -1153,6 +1184,7 @@ function RuleItem({ title, body }: { title: string; body: string }) {
 
 function FullScreenFishingGame({
   wallet,
+  tables,
   room,
   currency,
   setCurrency,
@@ -1161,6 +1193,7 @@ function FullScreenFishingGame({
   busy,
   message,
   hitState,
+  joinTable,
   shootFish,
   celebration,
   celebrateScale,
@@ -1168,6 +1201,7 @@ function FullScreenFishingGame({
   onBack,
 }: {
   wallet: Wallet;
+  tables: FishingTable[];
   room: FishingRoom | null;
   currency: "gc" | "sc";
   setCurrency: (value: "gc" | "sc") => void;
@@ -1176,6 +1210,7 @@ function FullScreenFishingGame({
   busy: boolean;
   message: string;
   hitState: { fishId: string; hit: boolean } | null;
+  joinTable: (roomId: string) => void;
   shootFish: (fishId: string) => void;
   celebration: Celebration;
   celebrateScale: Animated.Value;
@@ -1184,6 +1219,37 @@ function FullScreenFishingGame({
 }) {
   const insets = useSafeAreaInsets();
   const currentBalance = currency === "gc" ? wallet.gold_coins : wallet.sweeps_coins;
+  if (!room) {
+    return (
+      <SafeAreaView style={styles.fishingSafe}>
+        <LinearGradient colors={["#041B3D", "#063B61", "#03111F"]} style={[styles.fishingScreen, { paddingTop: Math.max(insets.top + 8, 24), paddingBottom: Math.max(insets.bottom + 8, 14) }] }>
+          <View style={styles.bubbleOne} />
+          <View style={styles.bubbleTwo} />
+          <View style={styles.fishingTopBar}>
+            <Pressable testID="fishing-back" onPress={onBack} style={styles.roundGlassButton}>
+              <Ionicons name="chevron-back" size={24} color="#BFFBFF" />
+            </Pressable>
+            <View style={styles.fishingTitleWrap}>
+              <Text style={styles.fishingTitle}>Fishing Tables</Text>
+              <Text style={styles.fishingSubtitle}>Choose a live table • 4 players max</Text>
+            </View>
+            <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View>
+          </View>
+          <View style={styles.fishingWalletRow}>
+            <View style={styles.fishingWalletPill}><Ionicons name="ellipse" size={13} color="#FFD700" /><Text style={styles.fishingWalletText}>{wallet.gold_coins.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text></View>
+            <View style={styles.fishingWalletPill}><Ionicons name="diamond" size={15} color="#00E5FF" /><Text style={styles.fishingWalletText}>{wallet.sweeps_coins.toFixed(2)}</Text></View>
+          </View>
+          <Pressable testID="quick-join-fishing" onPress={() => joinTable("")} style={({ pressed }) => [styles.quickJoinFishing, pressed && styles.pressed]}>
+            <MaterialCommunityIcons name="seat" size={22} color="#08080A" />
+            <Text style={styles.quickJoinFishingText}>Quick Join Open Table</Text>
+          </Pressable>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.fishingTablesList}>
+            {tables.length === 0 ? <ActivityIndicator color="#00E5FF" size="large" style={{ marginTop: 80 }} /> : tables.map((table) => <FishingTableCard key={table.room_id} table={table} onJoin={() => joinTable(table.room_id)} />)}
+          </ScrollView>
+        </LinearGradient>
+      </SafeAreaView>
+    );
+  }
   return (
     <SafeAreaView style={styles.fishingSafe}>
       <LinearGradient colors={["#041B3D", "#063B61", "#072D45", "#03111F"]} style={[styles.fishingScreen, { paddingTop: Math.max(insets.top + 8, 24), paddingBottom: Math.max(insets.bottom + 8, 14) }] }>
@@ -1270,6 +1336,45 @@ function FishTarget({ fish, busy, hitState, onPress }: { fish: FishingFish; busy
       </LinearGradient>
       <View style={styles.fishMultiplierBadge}><Text style={styles.fishMultiplierText}>{fish.multiplier}x</Text></View>
     </Pressable>
+  );
+}
+
+function FishingTableCard({ table, onJoin }: { table: FishingTable; onJoin: () => void }) {
+  const full = table.seats_taken >= table.max_players;
+  return (
+    <View style={styles.tableCard}>
+      <LinearGradient colors={["rgba(0,229,255,0.16)", "rgba(4,14,31,0.96)"]} style={styles.tableCardInner}>
+        <View style={styles.tableCardHeader}>
+          <View>
+            <Text style={styles.tableName}>{table.name}</Text>
+            <Text style={styles.tableMeta}>{table.seats_taken}/{table.max_players} seated • Min {table.min_gc_shot.toLocaleString()} GC</Text>
+          </View>
+          <View style={[styles.tableStatusPill, full && styles.tableStatusFull]}>
+            <Text style={styles.tableStatusText}>{full ? "FULL" : "OPEN"}</Text>
+          </View>
+        </View>
+        <View style={styles.tableSeatsRow}>
+          {Array.from({ length: table.max_players }).map((_, index) => {
+            const player = table.players[index];
+            return (
+              <View key={`${table.room_id}-seat-${index}`} style={[styles.tableSeat, player && styles.tableSeatOccupied]}>
+                <Ionicons name={player ? "person" : "add"} size={18} color={player ? "#08080A" : "#7CFFFA"} />
+                <Text style={[styles.tableSeatText, player && styles.tableSeatTextOccupied]} numberOfLines={1}>{player ? player.name.split(" ")[0] : `Seat ${index + 1}`}</Text>
+              </View>
+            );
+          })}
+        </View>
+        <View style={styles.tableFooterRow}>
+          <View>
+            <Text style={styles.fishingJackpotLabel}>REEF POT</Text>
+            <Text style={styles.tablePot}>{table.jackpot_meter.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
+          </View>
+          <Pressable testID={`join-${table.room_id}`} disabled={full} onPress={onJoin} style={[styles.joinTableButton, full && styles.disabledButton]}>
+            <Text style={styles.joinTableButtonText}>{full ? "Full" : "Join Table"}</Text>
+          </Pressable>
+        </View>
+      </LinearGradient>
+    </View>
   );
 }
 
@@ -1699,6 +1804,26 @@ const styles = StyleSheet.create({
   playerNameMini: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
   playerScoreMini: { color: "#7CFFFA", fontSize: 12, fontWeight: "900" },
   fishingControls: { paddingTop: 8 },
+  fishingTablesList: { paddingTop: 12, paddingBottom: 24, gap: 12 },
+  quickJoinFishing: { minHeight: 50, borderRadius: 999, backgroundColor: "#00E5FF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 10, borderWidth: 2, borderColor: "#FFFFFF" },
+  quickJoinFishingText: { color: "#08080A", fontSize: 15, fontWeight: "900" },
+  tableCard: { borderRadius: 22, overflow: "hidden", borderWidth: 1, borderColor: "rgba(124,255,250,0.28)", marginBottom: 12 },
+  tableCardInner: { padding: 15 },
+  tableCardHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 12 },
+  tableName: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
+  tableMeta: { color: "#7CFFFA", fontSize: 12, fontWeight: "800", marginTop: 4 },
+  tableStatusPill: { minWidth: 62, height: 30, borderRadius: 15, backgroundColor: "#10B981", alignItems: "center", justifyContent: "center" },
+  tableStatusFull: { backgroundColor: "#8B0000" },
+  tableStatusText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  tableSeatsRow: { flexDirection: "row", gap: 8, marginTop: 14 },
+  tableSeat: { flex: 1, minHeight: 58, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.07)", borderWidth: 1, borderColor: "rgba(124,255,250,0.22)", alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  tableSeatOccupied: { backgroundColor: "#FFD700", borderColor: "#FFF7C2" },
+  tableSeatText: { color: "#7CFFFA", fontSize: 10, fontWeight: "900", marginTop: 3, textAlign: "center" },
+  tableSeatTextOccupied: { color: "#08080A" },
+  tableFooterRow: { marginTop: 14, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  tablePot: { color: "#FFFFFF", fontSize: 19, fontWeight: "900" },
+  joinTableButton: { minWidth: 118, minHeight: 46, borderRadius: 999, backgroundColor: "#00E5FF", alignItems: "center", justifyContent: "center", paddingHorizontal: 18 },
+  joinTableButtonText: { color: "#08080A", fontWeight: "900" },
   fishingCurrencySwitch: { flexDirection: "row", borderRadius: 999, backgroundColor: "rgba(4,14,31,0.9)", borderWidth: 1, borderColor: "rgba(124,255,250,0.24)", padding: 4, marginBottom: 7 },
   fishingCurrencyButton: { flex: 1, height: 38, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   cannonDeck: { minHeight: 78, borderRadius: 22, backgroundColor: "rgba(4,14,31,0.95)", borderWidth: 1, borderColor: "rgba(124,255,250,0.32)", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8, gap: 4 },

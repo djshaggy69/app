@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, Body
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -168,10 +168,31 @@ class SlotBonusStatusResponse(BaseModel):
 
 
 class FishingShootRequest(BaseModel):
-    room_id: str = Field(default="reef_lobby_1")
+    room_id: str = Field(default="reef_table_1")
     fish_id: str
     bet_amount: float = Field(gt=0)
     currency: Literal["gc", "sc"] = "gc"
+
+
+class FishingJoinRequest(BaseModel):
+    room_id: str | None = None
+
+
+class FishingTableSummary(BaseModel):
+    room_id: str
+    name: str
+    status: Literal["open", "closed"]
+    seats_taken: int
+    max_players: int
+    players: list[dict]
+    jackpot_meter: float
+    min_gc_shot: float
+    min_sc_shot: float
+
+
+class FishingTablesResponse(BaseModel):
+    tables: list[FishingTableSummary]
+    wallet: WalletResponse
 
 
 class FishingRoomResponse(BaseModel):
@@ -180,6 +201,8 @@ class FishingRoomResponse(BaseModel):
     status: Literal["open", "closed"]
     fish: list[dict]
     players: list[dict]
+    max_players: int = 4
+    seat_map: list[dict] = []
     jackpot_meter: float
     server_time: str
     wallet: WalletResponse
@@ -412,16 +435,25 @@ def drift_fish(fish: dict) -> dict:
     return updated
 
 
-async def ensure_fishing_room(room_id: str = "reef_lobby_1") -> dict:
+def fishing_room_name(room_id: str) -> str:
+    number = room_id.split("_")[-1] if "_" in room_id else "1"
+    return f"Gold Reef Table {number}"
+
+
+async def ensure_fishing_room(room_id: str = "reef_table_1") -> dict:
     room = await db.fishing_rooms.find_one({"room_id": room_id}, {"_id": 0})
     if room:
+        if "max_players" not in room:
+            room["max_players"] = 4
+            await db.fishing_rooms.update_one({"room_id": room_id}, {"$set": {"max_players": 4}})
         return room
     room = {
         "room_id": room_id,
-        "name": "Gold Reef Live Room",
+        "name": fishing_room_name(room_id),
         "status": "open",
         "fish": [generate_fish(i) for i in range(10)],
         "players": [],
+        "max_players": 4,
         "jackpot_meter": 50000.0,
         "created_at": now_iso(),
         "updated_at": now_iso(),
@@ -430,7 +462,44 @@ async def ensure_fishing_room(room_id: str = "reef_lobby_1") -> dict:
     return room
 
 
-def upsert_fishing_player(players: list[dict], user: UserResponse) -> list[dict]:
+async def ensure_fishing_tables() -> list[dict]:
+    return [await ensure_fishing_room(f"reef_table_{index}") for index in range(1, 13)]
+
+
+def sort_fishing_tables(rooms: list[dict]) -> list[dict]:
+    def key(room: dict):
+        max_players = int(room.get("max_players", 4))
+        seats_taken = len(room.get("players", []))
+        room_number = int(room.get("room_id", "reef_table_999").split("_")[-1]) if room.get("room_id", "").split("_")[-1].isdigit() else 999
+        return (seats_taken >= max_players, seats_taken, room_number)
+    return sorted(rooms, key=key)
+
+
+def build_seat_map(players: list[dict], max_players: int = 4) -> list[dict]:
+    seats = []
+    for index in range(max_players):
+        player = players[index] if index < len(players) else None
+        seats.append({"seat": index + 1, "occupied": bool(player), "player": player})
+    return seats
+
+
+def table_summary(room: dict) -> dict:
+    players = room.get("players", [])
+    max_players = int(room.get("max_players", 4))
+    return {
+        "room_id": room["room_id"],
+        "name": room.get("name", fishing_room_name(room["room_id"])),
+        "status": room.get("status", "open"),
+        "seats_taken": min(len(players), max_players),
+        "max_players": max_players,
+        "players": players[:max_players],
+        "jackpot_meter": float(room.get("jackpot_meter", 50000)),
+        "min_gc_shot": 10.0,
+        "min_sc_shot": 0.1,
+    }
+
+
+def upsert_fishing_player(players: list[dict], user: UserResponse, max_players: int = 4) -> list[dict]:
     now = now_iso()
     found = False
     updated_players = []
@@ -443,15 +512,19 @@ def upsert_fishing_player(players: list[dict], user: UserResponse) -> list[dict]
         else:
             updated_players.append(player)
     if not found:
+        if len(updated_players) >= max_players:
+            raise HTTPException(status_code=409, detail="This fishing table is full. Choose another table.")
         updated_players.append({"user_id": user.user_id, "name": user.name, "score": 0.0, "shots": 0, "hits": 0, "last_seen": now})
-    return sorted(updated_players, key=lambda item: item.get("score", 0), reverse=True)
+    # Preserve seats by join order; leaderboard can sort separately in UI.
+    return updated_players[:max_players]
 
 
 async def fishing_room_response(room: dict, user: UserResponse) -> FishingRoomResponse:
     wallet = await get_wallet(user.user_id)
     visible_room = room.copy()
     visible_room["fish"] = [drift_fish(fish) for fish in visible_room.get("fish", [])]
-    visible_room["players"] = sorted(visible_room.get("players", []), key=lambda item: item.get("score", 0), reverse=True)
+    visible_room["players"] = visible_room.get("players", [])[: int(visible_room.get("max_players", 4))]
+    visible_room["seat_map"] = build_seat_map(visible_room["players"], int(visible_room.get("max_players", 4)))
     visible_room["server_time"] = now_iso()
     visible_room["wallet"] = wallet
     return FishingRoomResponse(**visible_room)
@@ -1090,10 +1163,25 @@ async def slot_bonus_status(user: UserResponse = Depends(current_user)):
     )
 
 
+@api_router.get("/game/fishing/tables", response_model=FishingTablesResponse)
+async def fishing_tables(user: UserResponse = Depends(current_user)):
+    rooms = sort_fishing_tables(await ensure_fishing_tables())
+    wallet = await get_wallet(user.user_id)
+    return FishingTablesResponse(tables=[FishingTableSummary(**table_summary(room)) for room in rooms], wallet=wallet)
+
+
 @api_router.post("/game/fishing/join", response_model=FishingRoomResponse)
-async def join_fishing_room(user: UserResponse = Depends(current_user)):
-    room = await ensure_fishing_room()
-    players = upsert_fishing_player(room.get("players", []), user)
+async def join_fishing_room(input_data: FishingJoinRequest | None = Body(default=None), user: UserResponse = Depends(current_user)):
+    await ensure_fishing_tables()
+    target_room_id = input_data.room_id if input_data and input_data.room_id else None
+    if target_room_id:
+        room = await ensure_fishing_room(target_room_id)
+    else:
+        rooms = sort_fishing_tables(await db.fishing_rooms.find({"room_id": {"$regex": "^reef_table_"}}, {"_id": 0}).to_list(50))
+        room = next((candidate for candidate in rooms if len(candidate.get("players", [])) < int(candidate.get("max_players", 4))), None)
+        if not room:
+            raise HTTPException(status_code=409, detail="All fishing tables are full. Try again soon.")
+    players = upsert_fishing_player(room.get("players", []), user, int(room.get("max_players", 4)))
     await db.fishing_rooms.update_one(
         {"room_id": room["room_id"]},
         {"$set": {"players": players, "updated_at": now_iso()}},
@@ -1105,9 +1193,10 @@ async def join_fishing_room(user: UserResponse = Depends(current_user)):
 @api_router.get("/game/fishing/room/{room_id}", response_model=FishingRoomResponse)
 async def get_fishing_room(room_id: str, user: UserResponse = Depends(current_user)):
     room = await ensure_fishing_room(room_id)
-    players = upsert_fishing_player(room.get("players", []), user)
-    await db.fishing_rooms.update_one({"room_id": room_id}, {"$set": {"players": players, "updated_at": now_iso()}})
-    room["players"] = players
+    if any(player.get("user_id") == user.user_id for player in room.get("players", [])):
+        players = upsert_fishing_player(room.get("players", []), user, int(room.get("max_players", 4)))
+        await db.fishing_rooms.update_one({"room_id": room_id}, {"$set": {"players": players, "updated_at": now_iso()}})
+        room["players"] = players
     return await fishing_room_response(room, user)
 
 
@@ -1121,6 +1210,9 @@ async def shoot_fish(input_data: FishingShootRequest, user: UserResponse = Depen
         raise HTTPException(status_code=400, detail=f"Shot must be between {min_bet} and {max_bet}")
 
     room = await ensure_fishing_room(input_data.room_id)
+    if not any(player.get("user_id") == user.user_id for player in room.get("players", [])):
+        players = upsert_fishing_player(room.get("players", []), user, int(room.get("max_players", 4)))
+        room["players"] = players
     fish_list = [drift_fish(fish) for fish in room.get("fish", [])]
     target_index = next((index for index, fish in enumerate(fish_list) if fish.get("fish_id") == input_data.fish_id), None)
     if target_index is None:
@@ -1152,7 +1244,7 @@ async def shoot_fish(input_data: FishingShootRequest, user: UserResponse = Depen
         await record_transaction(user.user_id, "fishing_catch", input_data.currency, win_amount, final_wallet[currency_field], f"Caught {target['name']}")
         fish_list[target_index] = generate_fish(target_index)
 
-    players = upsert_fishing_player(room.get("players", []), user)
+    players = upsert_fishing_player(room.get("players", []), user, int(room.get("max_players", 4)))
     for player in players:
         if player.get("user_id") == user.user_id:
             player["shots"] = int(player.get("shots", 0)) + 1
