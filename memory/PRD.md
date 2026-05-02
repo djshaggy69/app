@@ -38,6 +38,8 @@ User has a casino starter and approved building the recommended next step: a mob
 - Added native/deep-link Google callback handling via Expo WebBrowser/Linking and clearer email/password error messages to avoid confusing Google passwords with app passwords.
 - Fixed daily bonus UX/API: added explicit `ready` and `claimed_today` fields, visible ready/claimed states, disabled claimed button accessibility state, and next unlock messaging.
 - Replaced the placeholder 3-box slot with Flat-Mountain Royale: 5 reels, 3 rows, 10 paylines, weighted symbols, WILD substitution, jackpot meter, winning line summaries, and highlighted winning cells.
+- Added Flat-Mountain Royale bonus/free-spin rounds: 3+ CROWN scatters award 5 or 8 free spins, free spins consume without wager deduction, and free-spin wins pay with a 2x multiplier.
+- Added richer win/bonus celebration overlay with animated scale/fade, confetti accents, bonus/free-spin banner, and FREE SPIN button mode.
 
 ## Testing Summary
 - Self-tested backend via curl/register/login/me/daily bonus/GC spin/SC spin/transactions.
@@ -48,6 +50,7 @@ User has a casino starter and approved building the recommended next step: a mob
 - Eligibility/redemption payout testing: `23 passed` across admin/payment, casino, and eligibility suites; testing agent also verified mobile controls and saved `/app/test_reports/iteration_3.json`.
 - Google auth fix testing: `26 passed` across regression suites, Google redirect verified to Emergent Auth, invalid callback cleanup verified, and testing report saved in `/app/test_reports/iteration_4.json`.
 - Daily bonus + slot upgrade testing: `30 passed` across backend suites; testing agent verified bonus and upgraded slot in `/app/test_reports/iteration_5.json`; final preview confirmed daily ready/claimed states and 5x3 slot spin.
+- Bonus/free-spin testing: testing agent verified backend + frontend in `/app/test_reports/iteration_6.json`; added `/app/backend/tests/test_slot_bonus_rounds.py`; local regression confirmed 13 focused casino/slot tests passed after cleanup.
 
 ## Remaining Backlog
 ### P0

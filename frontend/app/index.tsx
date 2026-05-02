@@ -18,7 +18,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  TouchableWithoutFeedback,
   View,
 } from "react-native";
 
@@ -619,7 +618,7 @@ export default function Index() {
   if (!user || !wallet) {
     return (
       <SafeAreaView style={styles.safe}>
-        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+        <Pressable onPress={Keyboard.dismiss} style={styles.authDismissArea}>
           <LinearGradient colors={["#08080A", "#230808", "#08080A"]} style={styles.screen}>
             <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.authWrap}>
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.authScroll}>
@@ -663,7 +662,7 @@ export default function Index() {
               </ScrollView>
             </KeyboardAvoidingView>
           </LinearGradient>
-        </TouchableWithoutFeedback>
+        </Pressable>
       </SafeAreaView>
     );
   }
@@ -1091,6 +1090,7 @@ const styles = StyleSheet.create({
   centerScreen: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
   loadingText: { color: "#D4AF37", fontWeight: "800", letterSpacing: 1 },
   authWrap: { flex: 1 },
+  authDismissArea: { flex: 1 },
   authScroll: { padding: 24, paddingTop: 64, paddingBottom: 40 },
   brandMark: { width: 72, height: 72, borderRadius: 36, borderWidth: 1, borderColor: "rgba(212,175,55,0.35)", backgroundColor: "rgba(20,20,25,0.9)", alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 20 },
   authKicker: { color: "#D4AF37", textAlign: "center", fontSize: 12, fontWeight: "900", letterSpacing: 4 },
