@@ -1069,6 +1069,7 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
     free_spins_awarded = 0
     if bonus_triggered:
         free_spins_awarded = 8 if scatter_count >= 4 else 5
+        bonus_multiplier = 2.0
         await db.slot_bonus_rounds.update_one(
             {"user_id": user.user_id, "currency": input_data.currency},
             {

@@ -1,0 +1,70 @@
+{
+  "summary": "Executed backend + mobile-first frontend regression for full-screen slot controls and spacing. Backend slot bonus/multiplier contracts passed. Frontend validated Auto/Fast/Back/Promo/Info flows, but found clipping and touch-target regressions in slot controls.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "Full-screen slot play level input",
+        "issue": "`full-bet-input` overflows viewport on 390x844 (x+width=442), right side clipped.",
+        "testID": "full-bet-input",
+        "priority": "HIGH"
+      },
+      {
+        "component": "Promo banner close button",
+        "issue": "Close button touch target is 38x38, below recommended 44x44 minimum for mobile tap ergonomics.",
+        "testID": "promo-close",
+        "priority": "MEDIUM"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {
+        "screen": "Full-screen slot (390x844)",
+        "issues": [
+          "Play-level numeric input is clipped at the right edge.",
+          "Promo close control is undersized for touch accessibility."
+        ]
+      }
+    ],
+    "react_native_issues": [
+      {
+        "component": "Expo runtime",
+        "issue": "Non-blocking warnings persist in logs (package compatibility, repeated Premature close, shadow* deprecation)."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_fullscreen_slot_controls_api.py",
+    "/app/backend/tests/test_slot_bonus_rounds.py",
+    "/app/test_reports/pytest/pytest_results.xml",
+    "/app/test_reports/ui_iteration_assets/ui_iteration8_initial_load.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration8_slots_open.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration8_slots_final.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration8_bounds.jpeg"
+  ],
+  "action_items": [
+    "Fix `full-bet-input` layout sizing/constraints so all control content stays within 390px viewport width.",
+    "Increase `promo-close` visual tap target to at least 44x44 (hitSlop alone is not enough for visible control ergonomics).",
+    "After layout fix, retest slot control clipping and safe-area spacing on 390x844."
+  ],
+  "critical_code_review_comments": [
+    "`/app/frontend/app/index.tsx` remains oversized and should be split into smaller components/hooks.",
+    "Frontend env contract still uses `EXPO_PUBLIC_BACKEND_URL` while platform guidance specifies `EXPO_BACKEND_URL`; align consistently."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_fullscreen_slot_controls_api.py",
+    "/app/test_reports/iteration_8.json"
+  ],
+  "success_rate": {
+    "backend": "100% (5/5)",
+    "frontend": "89% (8/9 requested checks passed; clipping/touch-size issue remains)"
+  },
+  "seed_data_creation": "Created TEST_* users via /api/auth/register during backend/frontend runs.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Auto and Fast controls now functionally work and can be toggled on/off. Bonus 2X banner was observed during UI run. Remaining blocker is layout/accessibility quality: bet input clipping and small promo close tap target in 390x844 viewport.",
+  "rca_of_issue": "Root cause for clipping appears to be oversized/hard-width layout inside the play-level panel causing `full-bet-input` to exceed viewport width (442px effective right boundary on 390px device width). Promo close target is explicitly smaller than mobile minimum (38x38)."
+}

@@ -5,6 +5,7 @@ import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import { LinearGradient } from "expo-linear-gradient";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -148,6 +149,8 @@ export default function Index() {
   const [bonusCurrency, setBonusCurrency] = useState<"gc" | "sc" | null>(null);
   const [celebration, setCelebration] = useState<Celebration>(null);
   const [spinning, setSpinning] = useState(false);
+  const [autoSpin, setAutoSpin] = useState(false);
+  const [turboMode, setTurboMode] = useState(false);
   const [dailyReady, setDailyReady] = useState(true);
   const [dailyNext, setDailyNext] = useState<string | null>(null);
   const [packages, setPackages] = useState<CoinPackage[]>([]);
@@ -497,7 +500,7 @@ export default function Index() {
     setWinningLines([]);
     const spinTimer = setInterval(() => {
       setSlotGrid(randomSlotGrid());
-    }, 120);
+    }, turboMode ? 55 : 120);
     try {
       const data: SlotSpinResult = await apiFetch("/game/slots/spin", {
         method: "POST",
@@ -525,13 +528,23 @@ export default function Index() {
           showCelebration({ title: data.spin_type === "free" ? "FREE SPIN WIN" : "WIN", subtitle: `${data.win_amount.toLocaleString()} ${currency.toUpperCase()}`, type: "win" });
         }
         await loadTransactions();
-      }, 1200);
+      }, turboMode ? 520 : 1200);
     } catch (error) {
       clearInterval(spinTimer);
       setSpinning(false);
+      setAutoSpin(false);
       setMessage(error instanceof Error ? error.message : "Spin failed.");
     }
   };
+
+  useEffect(() => {
+    if (screen !== "slots" || !autoSpin || spinning) return undefined;
+    const delay = turboMode ? 650 : 1400;
+    const timer = setTimeout(() => {
+      spin();
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [screen, autoSpin, spinning, turboMode, wallet?.gold_coins, wallet?.sweeps_coins]);
 
   const buyPackage = async (packageId: string) => {
     setBusy(true);
@@ -683,12 +696,19 @@ export default function Index() {
         bonusCurrency={bonusCurrency}
         bonusMultiplier={bonusMultiplier}
         spinning={spinning}
+        autoSpin={autoSpin}
+        turboMode={turboMode}
+        toggleAutoSpin={() => setAutoSpin((value) => !value)}
+        toggleTurboMode={() => setTurboMode((value) => !value)}
         message={message}
         spin={spin}
         celebration={celebration}
         celebrateScale={celebrateScale}
         celebrateOpacity={celebrateOpacity}
-        onBack={() => setScreen("lobby")}
+        onBack={() => {
+          setAutoSpin(false);
+          setScreen("lobby");
+        }}
       />
     );
   }
@@ -1039,6 +1059,10 @@ function FullScreenSlotGame({
   bonusCurrency,
   bonusMultiplier,
   spinning,
+  autoSpin,
+  turboMode,
+  toggleAutoSpin,
+  toggleTurboMode,
   message,
   spin,
   celebration,
@@ -1059,6 +1083,10 @@ function FullScreenSlotGame({
   bonusCurrency: "gc" | "sc" | null;
   bonusMultiplier: number;
   spinning: boolean;
+  autoSpin: boolean;
+  turboMode: boolean;
+  toggleAutoSpin: () => void;
+  toggleTurboMode: () => void;
   message: string;
   spin: () => void;
   celebration: Celebration;
@@ -1066,10 +1094,13 @@ function FullScreenSlotGame({
   celebrateOpacity: Animated.Value;
   onBack: () => void;
 }) {
+  const insets = useSafeAreaInsets();
+  const [promoVisible, setPromoVisible] = useState(true);
+  const [showInfo, setShowInfo] = useState(false);
   const bonusActive = freeSpinsRemaining > 0 && bonusCurrency === currency;
   return (
     <SafeAreaView style={styles.fullSlotSafe}>
-      <LinearGradient colors={["#090315", "#210B2F", "#6B1F3B", "#100612"]} style={styles.fullSlotScreen}>
+      <LinearGradient colors={["#090315", "#210B2F", "#6B1F3B", "#100612"]} style={[styles.fullSlotScreen, { paddingTop: Math.max(insets.top + 8, 24), paddingBottom: Math.max(insets.bottom + 8, 14) }] }>
         <View style={styles.mineGlowOne} />
         <View style={styles.mineGlowTwo} />
         <View style={styles.fullTopBar}>
@@ -1086,19 +1117,23 @@ function FullScreenSlotGame({
               <Text testID="full-wallet-sc" style={styles.fullWalletText}>{wallet.sweeps_coins.toFixed(2)}</Text>
             </View>
           </View>
-          <Pressable testID="slot-info" style={styles.roundGlassButton}>
+          <Pressable testID="slot-info" onPress={() => setShowInfo(true)} style={styles.roundGlassButton}>
             <Ionicons name="information" size={22} color="#FFE9A3" />
           </Pressable>
         </View>
 
-        <View style={styles.promoBannerMine}>
-          <MaterialCommunityIcons name="gift" size={22} color="#FFD700" />
-          <View style={styles.promoTextWrap}>
-            <Text style={styles.promoTitle}>Mountain Bonus Code</Text>
-            <Text style={styles.promoCopy}>Daily drops can unlock Coins, Free Spins, and mine boosts.</Text>
+        {promoVisible && (
+          <View style={styles.promoBannerMine}>
+            <MaterialCommunityIcons name="gift" size={22} color="#FFD700" />
+            <View style={styles.promoTextWrap}>
+              <Text style={styles.promoTitle}>Mountain Bonus Code</Text>
+              <Text style={styles.promoCopy}>Daily drops can unlock Coins, Free Spins, and mine boosts.</Text>
+            </View>
+            <Pressable testID="promo-close" onPress={() => setPromoVisible(false)} hitSlop={12} style={styles.promoCloseButton}>
+              <Ionicons name="close" size={22} color="#FFFFFF" />
+            </Pressable>
           </View>
-          <Ionicons name="close" size={22} color="#FFFFFF" />
-        </View>
+        )}
 
         <View style={styles.jackpotRibbonMine}>
           <JackpotTile label="GRAND" value={jackpotMeter.toLocaleString(undefined, { maximumFractionDigits: 0 })} color="#AA1018" />
@@ -1140,6 +1175,7 @@ function FullScreenSlotGame({
           </View>
           <View style={styles.goldRailBottom} />
           {celebration && <CelebrationOverlay celebration={celebration} scale={celebrateScale} opacity={celebrateOpacity} />}
+          {showInfo && <SlotInfoPanel onClose={() => setShowInfo(false)} />}
         </View>
 
         <View style={styles.fullControlsDeck}>
@@ -1152,8 +1188,10 @@ function FullScreenSlotGame({
             </Pressable>
           </View>
           <View style={styles.playLevelPanel}>
-            <Text style={styles.panelLabel}>BALANCE</Text>
-            <Text testID="full-balance-value" style={styles.panelValue}>{currentBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+            <View style={styles.balancePanelMini}>
+              <Text style={styles.panelLabel}>BALANCE</Text>
+              <Text testID="full-balance-value" style={styles.panelValue}>{currentBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+            </View>
             <Pressable testID="full-bet-minus" onPress={() => setBet(String(Math.max(currency === "gc" ? 1 : 0.1, Number(bet) - (currency === "gc" ? 50 : 0.5))))} style={styles.levelButton}>
               <Text style={styles.levelButtonText}>−</Text>
             </Pressable>
@@ -1170,16 +1208,18 @@ function FullScreenSlotGame({
             </View>
           </View>
           <View style={styles.spinControlRow}>
-            <Pressable testID="full-auto" style={styles.sideSpinButton}>
-              <MaterialCommunityIcons name="autorenew" size={32} color="#FFFFFF" />
+            <Pressable testID="full-auto" onPress={toggleAutoSpin} style={[styles.sideSpinButton, autoSpin && styles.sideSpinButtonActive]}>
+              <MaterialCommunityIcons name="autorenew" size={32} color={autoSpin ? "#08080A" : "#FFFFFF"} />
+              <Text style={[styles.sideSpinLabel, autoSpin && styles.sideSpinLabelActive]}>AUTO</Text>
             </Pressable>
             <Pressable testID="spin-button" disabled={spinning} onPress={spin} style={({ pressed }) => [styles.giantSpinButton, pressed && styles.pressed, spinning && styles.disabled]}>
               <LinearGradient colors={["#1A2646", "#050914"]} style={styles.giantSpinInner}>
                 <MaterialCommunityIcons name={spinning ? "timer-sand" : "refresh"} size={58} color="#FFFFFF" />
               </LinearGradient>
             </Pressable>
-            <Pressable testID="full-fast" style={styles.sideSpinButton}>
-              <MaterialCommunityIcons name="fast-forward" size={34} color="#FFFFFF" />
+            <Pressable testID="full-fast" onPress={toggleTurboMode} style={[styles.sideSpinButton, turboMode && styles.sideSpinButtonActiveBlue]}>
+              <MaterialCommunityIcons name="fast-forward" size={34} color={turboMode ? "#08080A" : "#FFFFFF"} />
+              <Text style={[styles.sideSpinLabel, turboMode && styles.sideSpinLabelActive]}>FAST</Text>
             </Pressable>
           </View>
           <Text style={styles.fullFooterTicker}>Gold Mine Royale • {bonusActive ? "Bonus round active" : "3+ CROWN scatters unlock Free Spins"}</Text>
@@ -1194,6 +1234,25 @@ function JackpotTile({ label, value, color }: { label: string; value: string; co
     <View style={[styles.jackpotTileMine, { backgroundColor: color }]}> 
       <Text style={styles.jackpotTileLabel}>{label}</Text>
       <Text style={styles.jackpotTileValue}>{value}</Text>
+    </View>
+  );
+}
+
+function SlotInfoPanel({ onClose }: { onClose: () => void }) {
+  return (
+    <View style={styles.slotInfoOverlay}>
+      <View style={styles.slotInfoCard}>
+        <View style={styles.slotInfoHeader}>
+          <Text style={styles.slotInfoTitle}>Gold Mine Pays</Text>
+          <Pressable testID="slot-info-close" onPress={onClose} hitSlop={10}>
+            <Ionicons name="close" size={22} color="#FFFFFF" />
+          </Pressable>
+        </View>
+        <Text style={styles.slotInfoText}>• 10 paylines active every spin</Text>
+        <Text style={styles.slotInfoText}>• WILD substitutes for paying symbols</Text>
+        <Text style={styles.slotInfoText}>• 3+ CROWN scatters award free spins</Text>
+        <Text style={styles.slotInfoText}>• Free spin wins pay with 2x multiplier</Text>
+      </View>
     </View>
   );
 }
@@ -1324,6 +1383,7 @@ const styles = StyleSheet.create({
   fullWalletPill: { minHeight: 38, minWidth: 112, borderRadius: 20, backgroundColor: "rgba(7,9,24,0.78)", borderWidth: 1, borderColor: "rgba(255,215,0,0.22)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 10 },
   fullWalletText: { color: "#FFFFFF", fontSize: 13, fontWeight: "900" },
   promoBannerMine: { minHeight: 58, marginTop: 4, marginBottom: 5, borderRadius: 18, backgroundColor: "rgba(14,20,39,0.94)", flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", zIndex: 3 },
+  promoCloseButton: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.08)" },
   promoTextWrap: { flex: 1 },
   promoTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "900", letterSpacing: 0.8 },
   promoCopy: { color: "#C7CAD8", fontSize: 11, fontWeight: "700", marginTop: 2, lineHeight: 15 },
@@ -1357,6 +1417,7 @@ const styles = StyleSheet.create({
   fullCoinToggleText: { color: "#9CA3AF", fontWeight: "900", fontSize: 15 },
   fullCoinToggleTextActive: { color: "#06070A" },
   playLevelPanel: { minHeight: 82, borderRadius: 20, backgroundColor: "rgba(8,8,20,0.9)", borderWidth: 1, borderColor: "rgba(255,215,0,0.22)", flexDirection: "row", alignItems: "center", justifyContent: "space-around", gap: 6, paddingHorizontal: 9, marginHorizontal: 4 },
+  balancePanelMini: { minWidth: 74, alignItems: "center" },
   panelLabel: { color: "#FFD700", fontSize: 9, fontWeight: "900", letterSpacing: 1.3, textAlign: "center" },
   panelValue: { color: "#FFFFFF", fontSize: 17, fontWeight: "900", marginTop: 3, textAlign: "center" },
   levelButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#14213D", borderWidth: 1, borderColor: "rgba(255,255,255,0.28)", alignItems: "center", justifyContent: "center" },
@@ -1365,7 +1426,11 @@ const styles = StyleSheet.create({
   fullBetInput: { minWidth: 78, height: 38, color: "#FFFFFF", fontSize: 22, fontWeight: "900", textAlign: "center", borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.2)" },
   winPanelMini: { minWidth: 48, alignItems: "center" },
   spinControlRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 28, marginTop: 8, marginBottom: 4 },
-  sideSpinButton: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#101B35", borderWidth: 2, borderColor: "rgba(255,255,255,0.48)", alignItems: "center", justifyContent: "center", shadowColor: "#00BFFF", shadowOpacity: 0.6, shadowRadius: 12 },
+  sideSpinButton: { width: 66, height: 66, borderRadius: 33, backgroundColor: "#101B35", borderWidth: 2, borderColor: "rgba(255,255,255,0.48)", alignItems: "center", justifyContent: "center", shadowColor: "#00BFFF", shadowOpacity: 0.6, shadowRadius: 12 },
+  sideSpinButtonActive: { backgroundColor: "#FFD700", borderColor: "#FFF7C2", shadowColor: "#FFD700" },
+  sideSpinButtonActiveBlue: { backgroundColor: "#00E5FF", borderColor: "#FFFFFF", shadowColor: "#00E5FF" },
+  sideSpinLabel: { color: "#FFFFFF", fontSize: 8, fontWeight: "900", marginTop: -2, letterSpacing: 0.5 },
+  sideSpinLabelActive: { color: "#08080A" },
   giantSpinButton: { width: 104, height: 104, borderRadius: 52, alignItems: "center", justifyContent: "center", shadowColor: "#00BFFF", shadowOpacity: 0.85, shadowRadius: 18 },
   giantSpinInner: { width: 104, height: 104, borderRadius: 52, borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
   fullFooterTicker: { color: "#7CFFFA", textAlign: "center", fontSize: 12, fontWeight: "900", letterSpacing: 0.6, marginBottom: 2 },
@@ -1452,6 +1517,11 @@ const styles = StyleSheet.create({
   confettiRowBottom: { flexDirection: "row", gap: 10, marginTop: -8, zIndex: 21 },
   confettiDot: { width: 12, height: 22, borderRadius: 6, transform: [{ rotate: "24deg" }] },
   confettiDotSmall: { width: 9, height: 18, borderRadius: 5, transform: [{ rotate: "-18deg" }] },
+  slotInfoOverlay: { position: "absolute", left: 14, right: 14, top: 54, zIndex: 30, alignItems: "center" },
+  slotInfoCard: { width: "100%", borderRadius: 20, backgroundColor: "rgba(8,8,20,0.96)", borderWidth: 2, borderColor: "#FFD700", padding: 16 },
+  slotInfoHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
+  slotInfoTitle: { color: "#FFD700", fontWeight: "900", fontSize: 20 },
+  slotInfoText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700", lineHeight: 22 },
   currencySwitch: { flexDirection: "row", backgroundColor: "#141419", borderRadius: 18, padding: 5, marginTop: 18, borderWidth: 1, borderColor: "rgba(212,175,55,0.16)" },
   currencyButton: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: 14 },
   currencyActiveGold: { backgroundColor: "#FFDF00" },
