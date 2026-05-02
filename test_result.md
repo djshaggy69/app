@@ -102,7 +102,296 @@
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
 
-user_problem_statement: "Build a social casino app with multiple games including Blackjack, with multiplayer support, dual currency (GC/SC), and high-quality graphics"
+user_problem_statement: "Build a social casino app with multiple games including Blackjack, Slots (Gold Mine Royale), and Fishing Royale Live, with multiplayer support, dual currency (GC/SC), high-quality graphics, fish swimming animations, cannon projectiles, admin compliance settings, and fixes for deprecation warnings."
+
+backend:
+  - task: "Blackjack Tables API - GET /api/game/blackjack/tables"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Implemented blackjack tables listing endpoint. Creates 3 tables if none exist. Returns table summaries with seat info."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Returns 3 tables with correct structure. Includes wallet data, table names, seat counts, min/max bets. Tested via backend_test.py."
+
+  - task: "Blackjack Join Table - POST /api/game/blackjack/join"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Join a specific table or quick-join. Handles seat assignment, player cleanup, round reset after resolved."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Quick join (room_id: null) successfully assigns player to available table. Returns room state with players, dealer_hand, wallet. Player seated correctly."
+
+  - task: "Blackjack Bet & Deal - POST /api/game/blackjack/bet"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Places bet, deducts from wallet, deals 2 cards to player and dealer. Auto-deals when 1+ player bets."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Bet correctly deducts from wallet (100 GC deducted). Auto-deals 2 cards to player and 2 to dealer. Dealer's second card properly hidden. Hand values calculated correctly. Table status changes to 'playing'."
+
+  - task: "Blackjack Hit - POST /api/game/blackjack/hit"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Draw a card. Handles bust, 21, and turn progression to next player."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Draws one card correctly. Hand value updates. Bust detection works (hand > 21 sets status to 'busted'). Round auto-resolves when player busts."
+
+  - task: "Blackjack Stand - POST /api/game/blackjack/stand"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Stand on current hand. Triggers dealer turn and resolution when all players done."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Stand triggers dealer turn and round resolution. Dealer cards revealed (second card no longer hidden). Dealer draws to 17+. Player outcomes calculated correctly (won/lost/push). Winnings credited to wallet. Tested with hand value 16, dealer busted at 22, player won 200 GC."
+
+  - task: "Blackjack Double Down - POST /api/game/blackjack/double"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Double bet, draw one card, auto-stand. Only allowed on first two cards."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Bet correctly doubled (100 -> 200). Additional 100 GC deducted from wallet. Exactly one card drawn. Player auto-stands after double. Round resolves correctly with doubled bet."
+
+  - task: "Blackjack Round Resolution"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Dealer draws to 17+, compares hands, credits winnings. Blackjack pays 3:2, push returns bet."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Dealer draws to 17+ correctly. Hand comparison works. Winnings credited to wallet. Status changes to 'resolved'. Player outcomes: won (2x bet), lost (0), push (bet returned), blackjack (2.5x bet), busted (0). Transactions recorded correctly."
+
+  - task: "Blackjack New Round - POST /api/game/blackjack/new-round"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Resets table for a new round. Clears hands, bets, and sets status to waiting."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Table reset correctly. Status changed to 'waiting'. Dealer hand cleared (0 cards). All players reset: hands cleared, bets set to 0, status set to 'waiting'. Ready for new round."
+
+  - task: "Existing Slots API"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Existing slots game - verified working from previous session"
+
+  - task: "Existing Fishing API"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Existing fishing game - verified working from previous session"
+
+  - task: "Admin Eligibility Config API - PUT /api/admin/eligibility/config"
+    implemented: true
+    working: "NA"
+    file: "server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Backend endpoint already existed. Frontend UI now has a state toggler grid + Save button. Admin must log in via Google OAuth (flatmountaincasino@gmail.com). Test via API: PUT /api/admin/eligibility/config with admin JWT token."
+
+frontend:
+  - task: "Blackjack Game UI"
+    implemented: true
+    working: "NA"
+    file: "src/games/BlackjackGame.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Full blackjack game with table lobby, card rendering, hit/stand/double actions, dealer reveal, and result display. Verified via screenshots."
+
+  - task: "Lobby Blackjack Card"
+    implemented: true
+    working: true
+    file: "app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Added Live Blackjack card to lobby with green theme. Verified visible in screenshot."
+
+  - task: "FishingGame.tsx extraction from index.tsx"
+    implemented: true
+    working: true
+    file: "src/games/FishingGame.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Extracted FullScreenFishingGame + helpers to src/games/FishingGame.tsx. Verified lobby and arena render correctly via screenshot. Fish swimming animations (swimX, swimY Animated loops) and cannon projectile animation (ProjectileBullet component) added."
+
+  - task: "SlotsGame.tsx extraction from index.tsx"
+    implemented: true
+    working: true
+    file: "src/games/SlotsGame.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Extracted FullScreenSlotGame + helpers to src/games/SlotsGame.tsx. Verified slot game renders correctly via screenshot."
+
+  - task: "index.tsx refactoring - dead code removal"
+    implemented: true
+    working: true
+    file: "app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Removed ~627 lines from index.tsx (dead code block + extracted components). File reduced from 2100 to 1473 lines. All imports updated."
+
+  - task: "Fish Swimming Animations"
+    implemented: true
+    working: true
+    file: "src/games/FishingGame.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Added Animated.loop swimX and swimY to each FishTarget. Speed-based duration. Direction-based amplitude. Hit scale spring animation on fish tap. Verified arena renders."
+
+  - task: "Cannon Projectile Animation"
+    implemented: true
+    working: true
+    file: "src/games/FishingGame.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Added ProjectileBullet component (Animated.View, golden glowing bullet). Fires from crosshair position to fish position when tapping. Uses arena onLayout to compute pixel coordinates. Projectiles tracked in state and removed after 480ms."
+
+  - task: "Shadow deprecation warnings fix"
+    implemented: true
+    working: true
+    file: "app/index.tsx, src/games/BlackjackGame.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Replaced all shadow* and textShadow* style props with boxShadow/textShadow equivalents across index.tsx and BlackjackGame.tsx. Source code is 100% clean. Remaining warnings in logs are from third-party node_modules (cannot be fixed without modifying library code)."
+
+  - task: "Admin UI - Eligibility Config Editor"
+    implemented: true
+    working: "NA"
+    file: "app/index.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Added Compliance Settings section to Admin Dashboard. Shows all 50 US states as tappable chips. Red = restricted. Tap to toggle. Save button calls PUT /api/admin/eligibility/config. Only visible to admin role. Admin requires Google OAuth login (flatmountaincasino@gmail.com). Testing via UI screenshots not possible with test credentials (admin uses Google OAuth only)."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 3
+  run_ui: false
+
+test_plan:
+  current_focus:
+    - "Admin Eligibility Config API - PUT /api/admin/eligibility/config"
+    - "Fish Swimming Animations (visual - use screenshots)"
+    - "SlotsGame.tsx and FishingGame.tsx extraction working"
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    - agent: "main"
+      message: "Implemented full Blackjack game backend with 8 new endpoints. All are on /api/game/blackjack/*. Please test the complete flow: 1) Get tables, 2) Join table, 3) Place bet (auto-deals), 4) Hit/Stand/Double, 5) Round resolution with wallet credits, 6) New round. Test credentials: email=test.player.1777681350@example.com password=Password123! - First login to get token, then use it for all blackjack endpoints."
+    - agent: "testing"
+      message: "✅ ALL BLACKJACK BACKEND TESTS PASSED! Tested all 8 endpoints with comprehensive flow. Created backend_test.py for automated testing. Key validations: (1) Tables API returns 3 tables with correct data, (2) Join/quick-join works, (3) Bet deducts wallet and deals cards correctly, (4) Dealer's second card properly hidden during play, (5) Hit draws cards and detects bust, (6) Stand triggers dealer turn and resolution, (7) Round resolution calculates outcomes correctly (won/lost/push/blackjack), (8) Winnings credited to wallet with transactions, (9) Double down doubles bet and draws one card, (10) New round resets table. No critical issues found. Backend is production-ready."
+    - agent: "main"
+      message: "New session: Completed 3 major tasks: (1) Extracted FishingGame.tsx and SlotsGame.tsx from index.tsx (file reduced by 627 lines). (2) Added fish swimming animations (Animated.loop swimX/swimY) and cannon projectile animations (ProjectileBullet component with position-tracked Animated bullet). (3) Fixed all shadow*/textShadow* deprecation warnings in source code. (4) Added Admin UI Compliance Settings editor (US state chip grid for toggling restricted states). Frontend tests verified via screenshots - all 3 games (Slots, Fishing, Blackjack) loading correctly from new files. Test player: test.player.1777681350@example.com / Password123!. Admin uses Google OAuth only - admin API test via: POST /api/auth/login then PUT /api/admin/eligibility/config. NOTE: Admin test user admin.test@casinotest.com was registered but role override by server is based on FIRST_ADMIN_EMAIL only."
 
 backend:
   - task: "Blackjack Tables API - GET /api/game/blackjack/tables"

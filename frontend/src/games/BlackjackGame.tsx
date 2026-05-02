@@ -120,9 +120,7 @@ const cardStyles = StyleSheet.create({
   cardHighlight: {
     borderColor: "#FFD700",
     borderWidth: 2,
-    shadowColor: "#FFD700",
-    shadowOpacity: 0.5,
-    shadowRadius: 8,
+    boxShadow: "0 0 8px rgba(255, 215, 0, 0.5)",
   },
   cardBack: {
     flex: 1,

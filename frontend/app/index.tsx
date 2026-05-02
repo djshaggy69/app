@@ -1,6 +1,8 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import BlackjackGame from "../src/games/BlackjackGame";
+import FishingGame from "../src/games/FishingGame";
+import SlotsGame from "../src/games/SlotsGame";
 import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
@@ -170,6 +172,7 @@ export default function Index() {
   const [eligibilityConfig, setEligibilityConfig] = useState<EligibilityConfig | null>(null);
   const [adminSummary, setAdminSummary] = useState<AdminSummary | null>(null);
   const [adminRedemptions, setAdminRedemptions] = useState<Redemption[]>([]);
+  const [editRestrictedStates, setEditRestrictedStates] = useState<string[]>([]);
   const [redeemAmount, setRedeemAmount] = useState("10");
   const [legalName, setLegalName] = useState("Royal Player");
   const [address, setAddress] = useState("123 Casino Way, Las Vegas, NV");
@@ -318,14 +321,33 @@ export default function Index() {
   const loadAdmin = async () => {
     if (!token || user?.role !== "admin") return;
     try {
-      const [summary, redemptionList] = await Promise.all([
+      const [summary, redemptionList, eligConfig] = await Promise.all([
         apiFetch("/admin/summary"),
         apiFetch("/admin/redemptions"),
+        apiFetch("/eligibility/config"),
       ]);
       setAdminSummary(summary);
       setAdminRedemptions(redemptionList);
+      setEditRestrictedStates(eligConfig.restricted_states || []);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Admin data failed to load.");
+    }
+  };
+
+  const saveEligibilityConfig = async () => {
+    if (!token) return;
+    setBusy(true);
+    try {
+      const result = await apiFetch("/admin/eligibility/config", {
+        method: "PUT",
+        body: JSON.stringify({ restricted_states: editRestrictedStates }),
+      });
+      setEditRestrictedStates(result.restricted_states || []);
+      setMessage(`Saved! ${result.restricted_states.length} states restricted.`);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Save failed.");
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -769,7 +791,7 @@ export default function Index() {
 
   if (screen === "slots") {
     return (
-      <FullScreenSlotGame
+      <SlotsGame
         wallet={wallet}
         currency={currency}
         setCurrency={setCurrency}
@@ -802,7 +824,7 @@ export default function Index() {
 
   if (screen === "fishing") {
     return (
-      <FullScreenFishingGame
+      <FishingGame
         wallet={wallet}
         tables={fishingTables}
         room={fishingRoom}
@@ -941,79 +963,6 @@ export default function Index() {
             </View>
           )}
 
-          {false && (
-            <View>
-              <View style={styles.slotTopBar}>
-                <View>
-                  <Text style={styles.slotTitle}>Flat-Mountain Royale</Text>
-                  <Text style={styles.slotSubTitle}>5 reels • 10 paylines • server result</Text>
-                </View>
-                <View style={styles.jackpotBadge}>
-                  <Text style={styles.jackpotLabel}>GRAND</Text>
-                  <Text style={styles.jackpotValue}>{jackpotMeter.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
-                </View>
-              </View>
-              {freeSpinsRemaining > 0 && bonusCurrency === currency && (
-                <Animated.View style={[styles.freeSpinBanner, { transform: [{ scale: pulse }] }]}> 
-                  <MaterialCommunityIcons name="star-four-points" size={20} color="#08080A" />
-                  <Text style={styles.freeSpinBannerText}>{freeSpinsRemaining} FREE SPINS ACTIVE • {bonusMultiplier}X WINS</Text>
-                </Animated.View>
-              )}
-              <View style={styles.slotCabinet}>
-                <LinearGradient colors={["#3A0F12", "#111118", "#050507"]} style={styles.slotMachineFrame}>
-                  <View style={styles.slotMarquee}>
-                    <Ionicons name="flash" size={18} color="#D4AF37" />
-                    <Text style={styles.slotKicker}>{currency === "gc" ? "GOLD COIN MODE" : "SWEEPS COIN MODE"}</Text>
-                    <Ionicons name="flash" size={18} color="#D4AF37" />
-                  </View>
-                  <View style={styles.slotGrid}>
-                    {slotGrid.map((row, rowIndex) => (
-                      <View key={`row-${rowIndex}`} style={styles.slotGridRow}>
-                        {row.map((symbol, colIndex) => {
-                          const isWinning = winningLines.some((line) => colIndex < line.matches && line.pattern[colIndex] === rowIndex);
-                          return <SlotSymbol key={`${rowIndex}-${colIndex}-${symbol}`} symbol={symbol} active={isWinning} spinning={spinning} />;
-                        })}
-                      </View>
-                    ))}
-                  </View>
-                  <View style={styles.machineFooter}>
-                    <Text style={styles.machineFooterText}>{freeSpinsRemaining > 0 && bonusCurrency === currency ? "FREE SPIN" : `BET ${Number(bet || 0).toLocaleString()} ${currency.toUpperCase()}`}</Text>
-                    <Text style={styles.machineFooterText}>10 LINES</Text>
-                  </View>
-                </LinearGradient>
-                {celebration && <CelebrationOverlay celebration={celebration as NonNullable<Celebration>} scale={celebrateScale} opacity={celebrateOpacity} />}
-                <Text style={[styles.slotMessage, winningLines.length > 0 && styles.winMessage]}>{message}</Text>
-                <PaylineSummary lines={winningLines} currency={currency} />
-              </View>
-
-              <View style={styles.currencySwitch}>
-                <Pressable testID="gc-switch" onPress={() => setCurrency("gc")} style={[styles.currencyButton, currency === "gc" && styles.currencyActiveGold]}>
-                  <Text style={[styles.currencyText, currency === "gc" && styles.currencyTextActive]}>GC</Text>
-                </Pressable>
-                <Pressable testID="sc-switch" onPress={() => setCurrency("sc")} style={[styles.currencyButton, currency === "sc" && styles.currencyActiveSweeps]}>
-                  <Text style={[styles.currencyText, currency === "sc" && styles.currencyTextActive]}>SC</Text>
-                </Pressable>
-              </View>
-
-              <View style={styles.betCard}>
-                <Text style={styles.inputLabel}>BET AMOUNT</Text>
-                <View style={styles.betRow}>
-                  <Pressable testID="bet-minus" onPress={() => setBet(String(Math.max(currency === "gc" ? 1 : 0.1, Number(bet) - (currency === "gc" ? 50 : 0.5))))} style={styles.betAdjust}>
-                    <Text style={styles.betAdjustText}>-</Text>
-                  </Pressable>
-                  <TextInput testID="bet-input" value={bet} onChangeText={setBet} keyboardType="decimal-pad" style={styles.betInput} />
-                  <Pressable testID="bet-plus" onPress={() => setBet(String(Number(bet) + (currency === "gc" ? 50 : 0.5)))} style={styles.betAdjust}>
-                    <Text style={styles.betAdjustText}>+</Text>
-                  </Pressable>
-                </View>
-                <Text style={styles.balanceHint}>Available: {currentBalance.toLocaleString()} {currency.toUpperCase()}</Text>
-              </View>
-
-              <Pressable testID="spin-button" disabled={spinning} onPress={spin} style={({ pressed }) => [styles.spinButton, pressed && styles.pressed, spinning && styles.disabled]}>
-                <Text style={styles.spinButtonText}>{spinning ? "SPINNING" : freeSpinsRemaining > 0 && bonusCurrency === currency ? "FREE SPIN" : "SPIN"}</Text>
-              </Pressable>
-            </View>
-          )}
 
           {screen === "store" && (
             <View>
@@ -1135,6 +1084,33 @@ export default function Index() {
                   <AdminMetric label="Revenue" value={`$${adminSummary.purchase_revenue_usd.toFixed(2)}`} />
                 </View>
               )}
+              <SectionTitle title="Compliance — Restricted States" />
+              <Text style={styles.storeNote}>Tap a state to toggle restriction. Red = restricted (players blocked). Changes take effect immediately after Save.</Text>
+              <View style={styles.stateGrid}>
+                {["AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY","DC"].map((state) => {
+                  const isRestricted = editRestrictedStates.includes(state);
+                  return (
+                    <Pressable
+                      key={state}
+                      testID={`state-toggle-${state}`}
+                      onPress={() => setEditRestrictedStates((prev) =>
+                        isRestricted ? prev.filter((s) => s !== state) : [...prev, state]
+                      )}
+                      style={[styles.stateChip, isRestricted && styles.stateChipRestricted]}
+                    >
+                      <Text style={[styles.stateChipText, isRestricted && styles.stateChipTextRestricted]}>{state}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Pressable
+                testID="save-eligibility"
+                onPress={saveEligibilityConfig}
+                disabled={busy}
+                style={[styles.approveButton, { marginBottom: 16 }]}
+              >
+                <Text style={styles.adminActionText}>{busy ? "Saving…" : `Save Restricted States (${editRestrictedStates.length})`}</Text>
+              </Pressable>
               <SectionTitle title="Redemption Review" />
               {adminRedemptions.length === 0 ? <Text style={styles.storeNote}>No redemption requests yet.</Text> : adminRedemptions.map((item) => (
                 <View key={item.redemption_id} style={styles.adminCard}>
@@ -1226,560 +1202,6 @@ function RuleItem({ title, body }: { title: string; body: string }) {
   );
 }
 
-function FullScreenFishingGame({
-  wallet,
-  tables,
-  room,
-  currency,
-  setCurrency,
-  bet,
-  setBet,
-  busy,
-  message,
-  hitState,
-  joinTable,
-  shootFish,
-  celebration,
-  celebrateScale,
-  celebrateOpacity,
-  onBack,
-}: {
-  wallet: Wallet;
-  tables: FishingTable[];
-  room: FishingRoom | null;
-  currency: "gc" | "sc";
-  setCurrency: (value: "gc" | "sc") => void;
-  bet: string;
-  setBet: (value: string) => void;
-  busy: boolean;
-  message: string;
-  hitState: { fishId: string; hit: boolean } | null;
-  joinTable: (roomId: string) => void;
-  shootFish: (fishId: string) => void;
-  celebration: Celebration;
-  celebrateScale: Animated.Value;
-  celebrateOpacity: Animated.Value;
-  onBack: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const currentBalance = currency === "gc" ? wallet.gold_coins : wallet.sweeps_coins;
-  if (!room) {
-    return (
-      <SafeAreaView style={styles.fishingSafe}>
-        <LinearGradient colors={["#041B3D", "#063B61", "#03111F"]} style={[styles.fishingScreen, { paddingTop: Math.max(insets.top + 8, 24), paddingBottom: Math.max(insets.bottom + 8, 14) }] }>
-          <View style={styles.bubbleOne} />
-          <View style={styles.bubbleTwo} />
-          <View style={styles.fishingTopBar}>
-            <Pressable testID="fishing-back" onPress={onBack} style={styles.roundGlassButton}>
-              <Ionicons name="chevron-back" size={24} color="#BFFBFF" />
-            </Pressable>
-            <View style={styles.fishingTitleWrap}>
-              <Text style={styles.fishingTitle}>Fishing Tables</Text>
-              <Text style={styles.fishingSubtitle}>Choose a live table • 4 players max</Text>
-            </View>
-            <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View>
-          </View>
-          <View style={styles.fishingWalletRow}>
-            <View style={styles.fishingWalletPill}><Ionicons name="ellipse" size={13} color="#FFD700" /><Text style={styles.fishingWalletText}>{wallet.gold_coins.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text></View>
-            <View style={styles.fishingWalletPill}><Ionicons name="diamond" size={15} color="#00E5FF" /><Text style={styles.fishingWalletText}>{wallet.sweeps_coins.toFixed(2)}</Text></View>
-          </View>
-          <Pressable testID="quick-join-fishing" onPress={() => joinTable("")} style={({ pressed }) => [styles.quickJoinFishing, pressed && styles.pressed]}>
-            <MaterialCommunityIcons name="seat" size={22} color="#08080A" />
-            <Text style={styles.quickJoinFishingText}>Quick Join Open Table</Text>
-          </Pressable>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.fishingTablesList}>
-            {tables.length === 0 ? <ActivityIndicator color="#00E5FF" size="large" style={{ marginTop: 80 }} /> : tables.map((table) => <FishingTableCard key={table.room_id} table={table} onJoin={() => joinTable(table.room_id)} />)}
-          </ScrollView>
-        </LinearGradient>
-      </SafeAreaView>
-    );
-  }
-  return (
-    <SafeAreaView style={styles.fishingSafe}>
-      <LinearGradient colors={["#041B3D", "#063B61", "#072D45", "#03111F"]} style={[styles.fishingScreen, { paddingTop: Math.max(insets.top + 8, 24), paddingBottom: Math.max(insets.bottom + 8, 14) }] }>
-        <View style={styles.bubbleOne} />
-        <View style={styles.bubbleTwo} />
-        <View style={styles.fishingTopBar}>
-          <Pressable testID="fishing-back" onPress={onBack} style={styles.roundGlassButton}>
-            <Ionicons name="chevron-back" size={24} color="#BFFBFF" />
-          </Pressable>
-          <View style={styles.fishingTitleWrap}>
-            <Text style={styles.fishingTitle}>Fishing Royale</Text>
-            <Text style={styles.fishingSubtitle}>{room?.name || "Joining live reef..."}</Text>
-          </View>
-          <View style={styles.liveBadge}>
-            <View style={styles.liveDot} />
-            <Text style={styles.liveText}>LIVE</Text>
-          </View>
-        </View>
-
-        <View style={styles.fishingWalletRow}>
-          <View style={styles.fishingWalletPill}><Ionicons name="ellipse" size={13} color="#FFD700" /><Text style={styles.fishingWalletText}>{wallet.gold_coins.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text></View>
-          <View style={styles.fishingWalletPill}><Ionicons name="diamond" size={15} color="#00E5FF" /><Text style={styles.fishingWalletText}>{wallet.sweeps_coins.toFixed(2)}</Text></View>
-          <View style={styles.fishingJackpot}><Text style={styles.fishingJackpotLabel}>REEF POT</Text><Text style={styles.fishingJackpotValue}>{(room?.jackpot_meter || 50000).toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text></View>
-        </View>
-
-        <View style={styles.fishingArena}>
-          <FishingReefBackdrop />
-          {(room?.fish || []).map((fish) => (
-            <FishTarget key={fish.fish_id} fish={fish} busy={busy} hitState={hitState} onPress={() => shootFish(fish.fish_id)} />
-          ))}
-          <View style={styles.fishingCrosshair}>
-            <View style={styles.crosshairRing} />
-            <View style={styles.crosshairVertical} />
-            <View style={styles.crosshairHorizontal} />
-          </View>
-          {!room && <ActivityIndicator color="#00E5FF" size="large" style={styles.fishingLoader} />}
-          {celebration && <CelebrationOverlay celebration={celebration} scale={celebrateScale} opacity={celebrateOpacity} />}
-          <View style={styles.fishingMessagePlate}>
-            <Text testID="fishing-message" style={styles.fishingMessageText}>{message}</Text>
-          </View>
-        </View>
-
-        <View style={styles.fishingLeaderboard}>
-          <Text style={styles.fishingSectionLabel}>LIVE CREW</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.playerChipsRow}>
-            {(room?.players || []).map((player, index) => (
-              <View key={player.user_id} style={styles.playerChip}>
-                <Text style={styles.playerRank}>#{index + 1}</Text>
-                <Text style={styles.playerNameMini} numberOfLines={1}>{player.name}</Text>
-                <Text style={styles.playerScoreMini}>{player.score.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
-              </View>
-            ))}
-          </ScrollView>
-        </View>
-
-        <View style={styles.fishingControls}>
-          <View style={styles.fishingCurrencySwitch}>
-            <Pressable testID="fishing-gc" onPress={() => setCurrency("gc")} style={[styles.fishingCurrencyButton, currency === "gc" && styles.fullCoinToggleActiveGold]}><Text style={[styles.fullCoinToggleText, currency === "gc" && styles.fullCoinToggleTextActive]}>GC</Text></Pressable>
-            <Pressable testID="fishing-sc" onPress={() => setCurrency("sc")} style={[styles.fishingCurrencyButton, currency === "sc" && styles.fullCoinToggleActiveBlue]}><Text style={[styles.fullCoinToggleText, currency === "sc" && styles.fullCoinToggleTextActive]}>SC</Text></Pressable>
-          </View>
-          <View style={styles.cannonDeck}>
-            <View style={styles.fishingBalanceBox}><Text style={styles.panelLabel}>BALANCE</Text><Text style={styles.panelValue}>{currentBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text></View>
-            <Pressable testID="fishing-bet-minus" onPress={() => setBet(String(Math.max(currency === "gc" ? 10 : 0.1, Number(bet) - (currency === "gc" ? 25 : 0.25))))} style={styles.levelButton}><Text style={styles.levelButtonText}>−</Text></Pressable>
-            <View style={styles.cannonCenter}>
-              <Ionicons name="radio-button-on" size={42} color="#FFD700" />
-              <TextInput testID="fishing-bet-input" value={bet} onChangeText={setBet} keyboardType="decimal-pad" style={styles.fishingBetInput} />
-            </View>
-            <Pressable testID="fishing-bet-plus" onPress={() => setBet(String(Number(bet) + (currency === "gc" ? 25 : 0.25)))} style={styles.levelButton}><Text style={styles.levelButtonText}>+</Text></Pressable>
-            <View style={styles.fishingBalanceBox}><Text style={styles.panelLabel}>TAP FISH</Text><Text style={styles.panelValue}>{busy ? "..." : "FIRE"}</Text></View>
-          </View>
-        </View>
-      </LinearGradient>
-    </SafeAreaView>
-  );
-}
-
-function FishingReefBackdrop() {
-  return (
-    <View style={StyleSheet.absoluteFillObject}>
-      <LinearGradient colors={["#082B5F", "#077E8F", "#0A4D5D", "#07172F"]} style={styles.reefWaterLayer} />
-      <View style={styles.lightRayOne} />
-      <View style={styles.lightRayTwo} />
-      <View style={styles.shipwreckBody} />
-      <View style={styles.shipwreckMast} />
-      <TreasureChest />
-      <CoralCluster side="left" />
-      <CoralCluster side="right" />
-      <View style={styles.bubbleTrailA}>{[0, 1, 2, 3].map((i) => <View key={i} style={[styles.bubbleDot, { left: i * 17, top: 42 - i * 12, opacity: 0.28 + i * 0.12 }]} />)}</View>
-      <View style={styles.bubbleTrailB}>{[0, 1, 2, 3, 4].map((i) => <View key={i} style={[styles.bubbleDotSmall, { left: i * 14, top: i * 9, opacity: 0.25 + i * 0.08 }]} />)}</View>
-      <View style={styles.seaFloor} />
-    </View>
-  );
-}
-
-function TreasureChest() {
-  return (
-    <View style={styles.treasureChestWrap}>
-      <LinearGradient colors={["#FFD700", "#B45A00"]} style={styles.chestLid} />
-      <LinearGradient colors={["#8B3E00", "#3B1600"]} style={styles.chestBase}>
-        <View style={styles.chestLock} />
-      </LinearGradient>
-      <Text style={styles.chestText}>JACKPOT</Text>
-    </View>
-  );
-}
-
-function CoralCluster({ side }: { side: "left" | "right" }) {
-  return (
-    <View style={[styles.coralCluster, side === "left" ? styles.coralLeft : styles.coralRight]}>
-      <View style={[styles.coralStem, { backgroundColor: "#FF4F8B", height: 86, left: 10 }]} />
-      <View style={[styles.coralStem, { backgroundColor: "#9B5CFF", height: 64, left: 34, transform: [{ rotate: "18deg" }] }]} />
-      <View style={[styles.coralStem, { backgroundColor: "#35D07F", height: 76, left: 58, transform: [{ rotate: "-16deg" }] }]} />
-      <View style={styles.anemoneOne} />
-      <View style={styles.anemoneTwo} />
-    </View>
-  );
-}
-
-function FishTarget({ fish, busy, hitState, onPress }: { fish: FishingFish; busy: boolean; hitState: { fishId: string; hit: boolean } | null; onPress: () => void }) {
-  const active = hitState?.fishId === fish.fish_id;
-  const fishIcon = fish.type === "turtle" ? "turtle" : fish.type === "whale" ? "fishbowl" : fish.type === "shark" ? "shark-fin" : "fish";
-  return (
-    <Pressable
-      testID={`fish-${fish.fish_id}`}
-      disabled={busy}
-      onPress={onPress}
-      style={[styles.fishTarget, { left: `${fish.x}%`, top: `${fish.y}%`, width: fish.size, height: fish.size, transform: [{ translateX: -fish.size / 2 }, { scale: active ? 1.22 : 1 }] }]}
-    >
-      <View style={[styles.fishGlow, { backgroundColor: fish.color }]} />
-      <View style={[styles.fishTail, { borderRightColor: fish.color }]} />
-      <LinearGradient colors={["#FFFFFF", fish.color, "#061B2D"]} style={[styles.fishBody, active && (hitState?.hit ? styles.fishHit : styles.fishMiss)]}>
-        <View style={styles.fishStripeOne} />
-        <View style={styles.fishStripeTwo} />
-        <MaterialCommunityIcons name={fishIcon as keyof typeof MaterialCommunityIcons.glyphMap} size={Math.max(30, fish.size * 0.58)} color="#FFFFFF" />
-        <View style={styles.fishEye} />
-      </LinearGradient>
-      {active && <View style={[styles.impactBurst, hitState?.hit ? styles.impactBurstHit : styles.impactBurstMiss]} />}
-      <View style={styles.fishMultiplierBadge}><Text style={styles.fishMultiplierText}>{fish.multiplier}x</Text></View>
-    </Pressable>
-  );
-}
-
-function FishingTableCard({ table, onJoin }: { table: FishingTable; onJoin: () => void }) {
-  const full = table.seats_taken >= table.max_players;
-  return (
-    <View style={styles.tableCard}>
-      <LinearGradient colors={["rgba(0,229,255,0.16)", "rgba(4,14,31,0.96)"]} style={styles.tableCardInner}>
-        <View style={styles.tableCardHeader}>
-          <View>
-            <Text style={styles.tableName}>{table.name}</Text>
-            <Text style={styles.tableMeta}>{table.seats_taken}/{table.max_players} seated • Min {table.min_gc_shot.toLocaleString()} GC</Text>
-          </View>
-          <View style={[styles.tableStatusPill, full && styles.tableStatusFull]}>
-            <Text style={styles.tableStatusText}>{full ? "FULL" : "OPEN"}</Text>
-          </View>
-        </View>
-        <View style={styles.tableSeatsRow}>
-          {Array.from({ length: table.max_players }).map((_, index) => {
-            const player = table.players[index];
-            return (
-              <View key={`${table.room_id}-seat-${index}`} style={[styles.tableSeat, player && styles.tableSeatOccupied]}>
-                <Ionicons name={player ? "person" : "add"} size={18} color={player ? "#08080A" : "#7CFFFA"} />
-                <Text style={[styles.tableSeatText, player && styles.tableSeatTextOccupied]} numberOfLines={1}>{player ? player.name.split(" ")[0] : `Seat ${index + 1}`}</Text>
-              </View>
-            );
-          })}
-        </View>
-        <View style={styles.tableFooterRow}>
-          <View>
-            <Text style={styles.fishingJackpotLabel}>REEF POT</Text>
-            <Text style={styles.tablePot}>{table.jackpot_meter.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
-          </View>
-          <Pressable testID={`join-${table.room_id}`} disabled={full} onPress={onJoin} style={[styles.joinTableButton, full && styles.disabledButton]}>
-            <Text style={styles.joinTableButtonText}>{full ? "Full" : "Join Table"}</Text>
-          </Pressable>
-        </View>
-      </LinearGradient>
-    </View>
-  );
-}
-
-function FullScreenSlotGame({
-  wallet,
-  currency,
-  setCurrency,
-  bet,
-  setBet,
-  currentBalance,
-  slotGrid,
-  winningLines,
-  jackpotMeter,
-  freeSpinsRemaining,
-  bonusCurrency,
-  bonusMultiplier,
-  spinning,
-  autoSpin,
-  turboMode,
-  toggleAutoSpin,
-  toggleTurboMode,
-  message,
-  spin,
-  celebration,
-  celebrateScale,
-  celebrateOpacity,
-  onBack,
-}: {
-  wallet: Wallet;
-  currency: "gc" | "sc";
-  setCurrency: (value: "gc" | "sc") => void;
-  bet: string;
-  setBet: (value: string) => void;
-  currentBalance: number;
-  slotGrid: string[][];
-  winningLines: WinningLine[];
-  jackpotMeter: number;
-  freeSpinsRemaining: number;
-  bonusCurrency: "gc" | "sc" | null;
-  bonusMultiplier: number;
-  spinning: boolean;
-  autoSpin: boolean;
-  turboMode: boolean;
-  toggleAutoSpin: () => void;
-  toggleTurboMode: () => void;
-  message: string;
-  spin: () => void;
-  celebration: Celebration;
-  celebrateScale: Animated.Value;
-  celebrateOpacity: Animated.Value;
-  onBack: () => void;
-}) {
-  const insets = useSafeAreaInsets();
-  const [promoVisible, setPromoVisible] = useState(true);
-  const [showInfo, setShowInfo] = useState(false);
-  const bonusActive = freeSpinsRemaining > 0 && bonusCurrency === currency;
-  return (
-    <SafeAreaView style={styles.fullSlotSafe}>
-      <LinearGradient colors={["#090315", "#210B2F", "#6B1F3B", "#100612"]} style={[styles.fullSlotScreen, { paddingTop: Math.max(insets.top + 8, 24), paddingBottom: Math.max(insets.bottom + 8, 14) }] }>
-        <View style={styles.mineGlowOne} />
-        <View style={styles.mineGlowTwo} />
-        <View style={styles.fullTopBar}>
-          <Pressable testID="slot-back" onPress={onBack} style={styles.roundGlassButton}>
-            <Ionicons name="chevron-back" size={24} color="#FFE9A3" />
-          </Pressable>
-          <View style={styles.fullWalletStrip}>
-            <View style={styles.fullWalletPill}>
-              <Ionicons name="ellipse" size={13} color="#FFD700" />
-              <Text testID="full-wallet-gc" style={styles.fullWalletText}>{wallet.gold_coins.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
-            </View>
-            <View style={styles.fullWalletPill}>
-              <Ionicons name="diamond" size={15} color="#00E5FF" />
-              <Text testID="full-wallet-sc" style={styles.fullWalletText}>{wallet.sweeps_coins.toFixed(2)}</Text>
-            </View>
-          </View>
-          <Pressable testID="slot-info" onPress={() => setShowInfo(true)} style={styles.roundGlassButton}>
-            <Ionicons name="information" size={22} color="#FFE9A3" />
-          </Pressable>
-        </View>
-
-        {promoVisible && (
-          <View style={styles.promoBannerMine}>
-            <MaterialCommunityIcons name="gift" size={22} color="#FFD700" />
-            <View style={styles.promoTextWrap}>
-              <Text style={styles.promoTitle}>Mountain Bonus Code</Text>
-              <Text style={styles.promoCopy}>Daily drops can unlock Coins, Free Spins, and mine boosts.</Text>
-            </View>
-            <Pressable testID="promo-close" onPress={() => setPromoVisible(false)} hitSlop={12} style={styles.promoCloseButton}>
-              <Ionicons name="close" size={22} color="#FFFFFF" />
-            </Pressable>
-          </View>
-        )}
-
-        <View style={styles.jackpotRibbonMine}>
-          <JackpotTile label="GRAND" value={jackpotMeter.toLocaleString(undefined, { maximumFractionDigits: 0 })} color="#AA1018" />
-          <JackpotTile label="MAJOR" value="50,000" color="#034EA2" />
-          <JackpotTile label="MINOR" value="10,000" color="#006B3F" />
-        </View>
-
-        <View style={styles.mineHeroArea}>
-          <View style={styles.mountainPeakLeft} />
-          <View style={styles.mountainPeakRight} />
-          <LinearGradient colors={["#FFF4B8", "#D4AF37", "#7A3F08"]} style={styles.titleCoin}>
-            <Text style={styles.titleCoinTop}>FLAT-MOUNTAIN</Text>
-            <Text style={styles.titleCoinMain}>GOLD MINE</Text>
-            <Text style={styles.titleCoinBottom}>FREE SPIN COMBO</Text>
-          </LinearGradient>
-        </View>
-
-        {bonusActive && (
-          <View style={styles.fullBonusBanner}>
-            <MaterialCommunityIcons name="star-four-points" size={20} color="#08080A" />
-            <Text style={styles.fullBonusText}>{freeSpinsRemaining} FREE SPINS • {bonusMultiplier}X WINS</Text>
-          </View>
-        )}
-
-        <View style={styles.ornateReelFrame}>
-          <View style={styles.goldRailTop} />
-          <View testID="full-reel-grid" style={styles.fullSlotGrid}>
-            {slotGrid.map((row, rowIndex) => (
-              <View key={`full-row-${rowIndex}`} style={styles.fullSlotGridRow}>
-                {row.map((symbol, colIndex) => {
-                  const active = winningLines.some((line) => colIndex < line.matches && line.pattern[colIndex] === rowIndex);
-                  return <GoldMineSymbol key={`${rowIndex}-${colIndex}-${symbol}`} symbol={symbol} active={active} spinning={spinning} rowIndex={rowIndex} colIndex={colIndex} />;
-                })}
-              </View>
-            ))}
-          </View>
-          <View style={styles.reelMessagePlate}>
-            <Text testID="full-reel-message" style={styles.reelMessageText}>{bonusActive ? "FREE SPIN ROUND" : message || "HAVE FUN!"}</Text>
-          </View>
-          <View style={styles.goldRailBottom} />
-          {celebration && <CelebrationOverlay celebration={celebration} scale={celebrateScale} opacity={celebrateOpacity} />}
-          {showInfo && <SlotInfoPanel onClose={() => setShowInfo(false)} />}
-        </View>
-
-        <View style={styles.fullControlsDeck}>
-          <View style={styles.fullControlTopRow}>
-            <Pressable testID="full-gc-switch" onPress={() => setCurrency("gc")} style={[styles.fullCoinToggle, currency === "gc" && styles.fullCoinToggleActiveGold]}>
-              <Text style={[styles.fullCoinToggleText, currency === "gc" && styles.fullCoinToggleTextActive]}>GC</Text>
-            </Pressable>
-            <Pressable testID="full-sc-switch" onPress={() => setCurrency("sc")} style={[styles.fullCoinToggle, currency === "sc" && styles.fullCoinToggleActiveBlue]}>
-              <Text style={[styles.fullCoinToggleText, currency === "sc" && styles.fullCoinToggleTextActive]}>SC</Text>
-            </Pressable>
-          </View>
-          <View style={styles.playLevelPanel}>
-            <View style={styles.balancePanelMini}>
-              <Text style={styles.panelLabel}>BALANCE</Text>
-              <Text testID="full-balance-value" style={styles.panelValue}>{currentBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
-            </View>
-            <Pressable testID="full-bet-minus" onPress={() => setBet(String(Math.max(currency === "gc" ? 1 : 0.1, Number(bet) - (currency === "gc" ? 50 : 0.5))))} style={styles.levelButton}>
-              <Text style={styles.levelButtonText}>−</Text>
-            </Pressable>
-            <View style={styles.playLevelCenter}>
-              <Text style={styles.panelLabel}>PLAY LEVEL</Text>
-              <TextInput testID="full-bet-input" value={bet} onChangeText={setBet} keyboardType="decimal-pad" style={styles.fullBetInput} />
-            </View>
-            <Pressable testID="full-bet-plus" onPress={() => setBet(String(Number(bet) + (currency === "gc" ? 50 : 0.5)))} style={styles.levelButton}>
-              <Text style={styles.levelButtonText}>+</Text>
-            </Pressable>
-            <View style={styles.winPanelMini}>
-              <Text style={styles.panelLabel}>LINES</Text>
-              <Text style={styles.panelValue}>10</Text>
-            </View>
-          </View>
-          <View style={styles.spinControlRow}>
-            <Pressable testID="full-auto" onPress={toggleAutoSpin} style={[styles.sideSpinButton, autoSpin && styles.sideSpinButtonActive]}>
-              <MaterialCommunityIcons name="autorenew" size={32} color={autoSpin ? "#08080A" : "#FFFFFF"} />
-              <Text style={[styles.sideSpinLabel, autoSpin && styles.sideSpinLabelActive]}>AUTO</Text>
-            </Pressable>
-            <Pressable testID="spin-button" disabled={spinning} onPress={spin} style={({ pressed }) => [styles.giantSpinButton, pressed && styles.pressed, spinning && styles.disabled]}>
-              <LinearGradient colors={["#1A2646", "#050914"]} style={styles.giantSpinInner}>
-                <MaterialCommunityIcons name={spinning ? "timer-sand" : "refresh"} size={58} color="#FFFFFF" />
-              </LinearGradient>
-            </Pressable>
-            <Pressable testID="full-fast" onPress={toggleTurboMode} style={[styles.sideSpinButton, turboMode && styles.sideSpinButtonActiveBlue]}>
-              <MaterialCommunityIcons name="fast-forward" size={34} color={turboMode ? "#08080A" : "#FFFFFF"} />
-              <Text style={[styles.sideSpinLabel, turboMode && styles.sideSpinLabelActive]}>FAST</Text>
-            </Pressable>
-          </View>
-          <Text style={styles.fullFooterTicker}>Gold Mine Royale • {bonusActive ? "Bonus round active" : "3+ CROWN scatters unlock Free Spins"}</Text>
-        </View>
-      </LinearGradient>
-    </SafeAreaView>
-  );
-}
-
-function JackpotTile({ label, value, color }: { label: string; value: string; color: string }) {
-  return (
-    <View style={[styles.jackpotTileMine, { backgroundColor: color }]}> 
-      <Text style={styles.jackpotTileLabel}>{label}</Text>
-      <Text style={styles.jackpotTileValue}>{value}</Text>
-    </View>
-  );
-}
-
-function SlotInfoPanel({ onClose }: { onClose: () => void }) {
-  return (
-    <View style={styles.slotInfoOverlay}>
-      <View style={styles.slotInfoCard}>
-        <View style={styles.slotInfoHeader}>
-          <Text style={styles.slotInfoTitle}>Gold Mine Pays</Text>
-          <Pressable testID="slot-info-close" onPress={onClose} hitSlop={10}>
-            <Ionicons name="close" size={22} color="#FFFFFF" />
-          </Pressable>
-        </View>
-        <Text style={styles.slotInfoText}>• 10 paylines active every spin</Text>
-        <Text style={styles.slotInfoText}>• WILD substitutes for paying symbols</Text>
-        <Text style={styles.slotInfoText}>• 3+ CROWN scatters award free spins</Text>
-        <Text style={styles.slotInfoText}>• Free spin wins pay with 2x multiplier</Text>
-      </View>
-    </View>
-  );
-}
-
-function GoldMineSymbol({ symbol, active, spinning, rowIndex, colIndex }: { symbol: string; active: boolean; spinning: boolean; rowIndex: number; colIndex: number }) {
-  const iconMap: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> = {
-    SEVEN: "numeric-7-box",
-    WILD: "star-four-points",
-    CROWN: "crown",
-    DIAMOND: "diamond-stone",
-    BAR: "gold",
-    BELL: "bell-ring",
-    CHERRY: "fruit-cherries",
-    HORSESHOE: "horseshoe",
-  };
-  const colors: Record<string, string> = {
-    SEVEN: "#FF2E2E",
-    WILD: "#9B5CFF",
-    CROWN: "#FFD700",
-    DIAMOND: "#00E5FF",
-    BAR: "#FFB000",
-    BELL: "#FFDD75",
-    CHERRY: "#FF3B6B",
-    HORSESHOE: "#35D07F",
-  };
-  return (
-    <LinearGradient testID={`full-symbol-${rowIndex}-${colIndex}`} colors={active ? ["#FFF7C2", "#FFD700"] : ["#09103A", "#02051C"]} style={[styles.goldSymbolTile, active && styles.goldSymbolTileWin, spinning && styles.slotCellSpin]}>
-      <MaterialCommunityIcons name={iconMap[symbol] || "diamond-stone"} size={33} color={active ? "#421B00" : colors[symbol] || "#FFD700"} />
-    </LinearGradient>
-  );
-}
-
-function SlotSymbol({ symbol, active, spinning }: { symbol: string; active: boolean; spinning: boolean }) {
-  const iconMap: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> = {
-    SEVEN: "numeric-7-box",
-    WILD: "star-four-points",
-    CROWN: "crown",
-    DIAMOND: "diamond-stone",
-    BAR: "gold",
-    BELL: "bell-ring",
-    CHERRY: "fruit-cherries",
-    HORSESHOE: "horseshoe",
-  };
-  const labelMap: Record<string, string> = {
-    SEVEN: "7",
-    WILD: "WILD",
-    CROWN: "CROWN",
-    DIAMOND: "GEM",
-    BAR: "BAR",
-    BELL: "BELL",
-    CHERRY: "CHERRY",
-    HORSESHOE: "LUCK",
-  };
-  return (
-    <View style={[styles.slotCell, active && styles.slotCellWin, spinning && styles.slotCellSpin]}>
-      <MaterialCommunityIcons name={iconMap[symbol] || "cards-diamond"} size={27} color={active ? "#08080A" : "#D4AF37"} />
-      <Text style={[styles.slotCellLabel, active && styles.slotCellLabelWin]}>{labelMap[symbol] || symbol}</Text>
-    </View>
-  );
-}
-
-function PaylineSummary({ lines, currency }: { lines: WinningLine[]; currency: "gc" | "sc" }) {
-  if (!lines.length) {
-    return (
-      <View style={styles.paylinePanel}>
-        <Text style={styles.paylineTitle}>Paylines</Text>
-        <Text style={styles.paylineCopy}>Match 3+ from the left on any active line. WILD substitutes for paying symbols.</Text>
-      </View>
-    );
-  }
-  return (
-    <View style={styles.paylinePanel}>
-      <Text style={styles.paylineTitle}>{lines.length} Winning Line{lines.length > 1 ? "s" : ""}</Text>
-      {lines.slice(0, 3).map((line) => (
-        <Text key={`${line.line}-${line.symbol}`} style={styles.paylineCopy}>Line {line.line}: {line.matches}x {line.symbol} pays {line.win_amount.toLocaleString()} {currency.toUpperCase()}</Text>
-      ))}
-    </View>
-  );
-}
-
-function CelebrationOverlay({ celebration, scale, opacity }: { celebration: NonNullable<Celebration>; scale: Animated.Value; opacity: Animated.Value }) {
-  const colors = celebration.type === "bonus" ? ["#00E5FF", "#D4AF37"] : celebration.type === "jackpot" ? ["#FF1744", "#D4AF37"] : ["#D4AF37", "#FFFFFF"];
-  return (
-    <Animated.View pointerEvents="none" style={[styles.celebrationOverlay, { opacity, transform: [{ scale }] }]}> 
-      <View style={styles.confettiRow}>
-        {[0, 1, 2, 3, 4, 5].map((dot) => <View key={dot} style={[styles.confettiDot, { backgroundColor: colors[dot % 2] }]} />)}
-      </View>
-      <LinearGradient colors={["rgba(8,8,10,0.94)", "rgba(80,12,16,0.9)"]} style={styles.celebrationCard}>
-        <Text style={styles.celebrationTitle}>{celebration.title}</Text>
-        <Text style={styles.celebrationSubtitle}>{celebration.subtitle}</Text>
-      </LinearGradient>
-      <View style={styles.confettiRowBottom}>
-        {[0, 1, 2, 3, 4, 5, 6].map((dot) => <View key={dot} style={[styles.confettiDotSmall, { backgroundColor: colors[(dot + 1) % 2] }]} />)}
-      </View>
-    </Animated.View>
-  );
-}
 
 function AdminMetric({ label, value }: { label: string; value: string }) {
   return (
@@ -1824,13 +1246,13 @@ const styles = StyleSheet.create({
   mineHeroArea: { height: 102, alignItems: "center", justifyContent: "center", marginTop: 0, zIndex: 1 },
   mountainPeakLeft: { position: "absolute", left: -30, bottom: 0, width: 190, height: 70, backgroundColor: "rgba(255,214,102,0.35)", transform: [{ rotate: "14deg" }], borderTopLeftRadius: 120, borderTopRightRadius: 26 },
   mountainPeakRight: { position: "absolute", right: -20, bottom: 0, width: 210, height: 80, backgroundColor: "rgba(255,167,38,0.28)", transform: [{ rotate: "-12deg" }], borderTopLeftRadius: 30, borderTopRightRadius: 140 },
-  titleCoin: { width: 230, minHeight: 84, borderRadius: 48, borderWidth: 4, borderColor: "#FFECA6", alignItems: "center", justifyContent: "center", shadowColor: "#FFD700", shadowOpacity: 0.55, shadowRadius: 18 },
+  titleCoin: { width: 230, minHeight: 84, borderRadius: 48, borderWidth: 4, borderColor: "#FFECA6", alignItems: "center", justifyContent: "center", boxShadow: "0 0 18px rgba(255, 215, 0, 0.55)" },
   titleCoinTop: { color: "#5A2600", fontSize: 11, fontWeight: "900", letterSpacing: 1.8 },
   titleCoinMain: { color: "#5A2600", fontSize: 25, fontWeight: "900", letterSpacing: 1.2, textAlign: "center" },
   titleCoinBottom: { color: "#006B73", fontSize: 10, fontWeight: "900", letterSpacing: 1.2 },
   fullBonusBanner: { minHeight: 36, borderRadius: 999, backgroundColor: "#FFD700", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 5, borderWidth: 2, borderColor: "#FFF7C2" },
   fullBonusText: { color: "#08080A", fontSize: 12, fontWeight: "900", letterSpacing: 1.1 },
-  ornateReelFrame: { borderRadius: 16, backgroundColor: "#031048", borderWidth: 3, borderColor: "#FFD700", paddingHorizontal: 5, paddingVertical: 5, shadowColor: "#FFD700", shadowOpacity: 0.35, shadowRadius: 16, zIndex: 5 },
+  ornateReelFrame: { borderRadius: 16, backgroundColor: "#031048", borderWidth: 3, borderColor: "#FFD700", paddingHorizontal: 5, paddingVertical: 5, boxShadow: "0 0 16px rgba(255, 215, 0, 0.35)", zIndex: 5 },
   goldRailTop: { height: 10, borderRadius: 10, backgroundColor: "#D4AF37", marginBottom: 4 },
   goldRailBottom: { height: 10, borderRadius: 10, backgroundColor: "#D4AF37", marginTop: 4 },
   fullSlotGrid: { backgroundColor: "#020935", borderLeftWidth: 2, borderRightWidth: 2, borderColor: "#B8860B" },
@@ -1856,12 +1278,12 @@ const styles = StyleSheet.create({
   fullBetInput: { width: 72, height: 38, color: "#FFFFFF", fontSize: 20, fontWeight: "900", textAlign: "center", borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.2)" },
   winPanelMini: { width: 42, alignItems: "center" },
   spinControlRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 28, marginTop: 7, marginBottom: 3 },
-  sideSpinButton: { width: 60, height: 60, borderRadius: 30, backgroundColor: "#101B35", borderWidth: 2, borderColor: "rgba(255,255,255,0.48)", alignItems: "center", justifyContent: "center", shadowColor: "#00BFFF", shadowOpacity: 0.6, shadowRadius: 12 },
-  sideSpinButtonActive: { backgroundColor: "#FFD700", borderColor: "#FFF7C2", shadowColor: "#FFD700" },
-  sideSpinButtonActiveBlue: { backgroundColor: "#00E5FF", borderColor: "#FFFFFF", shadowColor: "#00E5FF" },
+  sideSpinButton: { width: 60, height: 60, borderRadius: 30, backgroundColor: "#101B35", borderWidth: 2, borderColor: "rgba(255,255,255,0.48)", alignItems: "center", justifyContent: "center", boxShadow: "0 0 12px rgba(0, 191, 255, 0.6)" },
+  sideSpinButtonActive: { backgroundColor: "#FFD700", borderColor: "#FFF7C2", },
+  sideSpinButtonActiveBlue: { backgroundColor: "#00E5FF", borderColor: "#FFFFFF", },
   sideSpinLabel: { color: "#FFFFFF", fontSize: 8, fontWeight: "900", marginTop: -2, letterSpacing: 0.5 },
   sideSpinLabelActive: { color: "#08080A" },
-  giantSpinButton: { width: 92, height: 92, borderRadius: 46, alignItems: "center", justifyContent: "center", shadowColor: "#00BFFF", shadowOpacity: 0.85, shadowRadius: 18 },
+  giantSpinButton: { width: 92, height: 92, borderRadius: 46, alignItems: "center", justifyContent: "center", boxShadow: "0 0 18px rgba(0, 191, 255, 0.85)" },
   giantSpinInner: { width: 92, height: 92, borderRadius: 46, borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
   fullFooterTicker: { color: "#7CFFFA", textAlign: "center", fontSize: 12, fontWeight: "900", letterSpacing: 0.6, marginBottom: 2 },
   fishingSafe: { flex: 1, backgroundColor: "#03111F" },
@@ -1881,7 +1303,7 @@ const styles = StyleSheet.create({
   fishingJackpot: { flex: 1, height: 42, borderRadius: 14, backgroundColor: "#6B1F3B", borderWidth: 2, borderColor: "#FFD700", alignItems: "center", justifyContent: "center" },
   fishingJackpotLabel: { color: "#FFD700", fontSize: 8, fontWeight: "900", letterSpacing: 1.2 },
   fishingJackpotValue: { color: "#FFFFFF", fontSize: 15, fontWeight: "900" },
-  fishingArena: { flex: 1, minHeight: 420, borderRadius: 24, backgroundColor: "rgba(0,31,66,0.72)", borderWidth: 3, borderColor: "#00E5FF", overflow: "hidden", shadowColor: "#00E5FF", shadowOpacity: 0.35, shadowRadius: 18 },
+  fishingArena: { flex: 1, minHeight: 420, borderRadius: 24, backgroundColor: "rgba(0,31,66,0.72)", borderWidth: 3, borderColor: "#00E5FF", overflow: "hidden", boxShadow: "0 0 18px rgba(0, 229, 255, 0.35)" },
   reefWaterLayer: { ...StyleSheet.absoluteFillObject },
   lightRayOne: { position: "absolute", width: 86, height: 560, top: -80, left: 58, backgroundColor: "rgba(188,255,255,0.16)", transform: [{ rotate: "18deg" }], borderRadius: 60 },
   lightRayTwo: { position: "absolute", width: 58, height: 500, top: -40, right: 70, backgroundColor: "rgba(188,255,255,0.10)", transform: [{ rotate: "-20deg" }], borderRadius: 50 },
@@ -1891,7 +1313,7 @@ const styles = StyleSheet.create({
   chestLid: { width: 84, height: 30, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 2, borderColor: "#FFECA6" },
   chestBase: { width: 98, height: 42, borderRadius: 10, borderWidth: 2, borderColor: "#FFECA6", alignItems: "center", justifyContent: "center" },
   chestLock: { width: 16, height: 20, borderRadius: 5, backgroundColor: "#FFD700", borderWidth: 1, borderColor: "#5A2600" },
-  chestText: { color: "#FFD700", fontSize: 10, fontWeight: "900", textShadowColor: "#000", textShadowRadius: 4, marginTop: 2 },
+  chestText: { color: "#FFD700", fontSize: 10, fontWeight: "900", textShadow: "0px 0px 4px #000", marginTop: 2 },
   coralCluster: { position: "absolute", bottom: -8, width: 112, height: 112 },
   coralLeft: { left: -8 },
   coralRight: { right: -12, transform: [{ scaleX: -1 }] },
@@ -1905,9 +1327,9 @@ const styles = StyleSheet.create({
   seaFloor: { position: "absolute", left: -20, right: -20, bottom: -18, height: 88, borderTopLeftRadius: 110, borderTopRightRadius: 110, backgroundColor: "rgba(255,184,77,0.46)", borderTopWidth: 2, borderColor: "rgba(255,236,166,0.35)" },
   fishingLoader: { marginTop: 160 },
   fishTarget: { position: "absolute", alignItems: "center", justifyContent: "center" },
-  fishGlow: { position: "absolute", width: "125%", height: "125%", borderRadius: 999, opacity: 0.24, shadowOpacity: 0.9, shadowRadius: 12 },
+  fishGlow: { position: "absolute", width: "125%", height: "125%", borderRadius: 999, opacity: 0.24 },
   fishTail: { position: "absolute", left: -8, width: 0, height: 0, borderTopWidth: 14, borderBottomWidth: 14, borderRightWidth: 22, borderTopColor: "transparent", borderBottomColor: "transparent" },
-  fishBody: { width: "100%", height: "82%", borderRadius: 999, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.82)", shadowColor: "#FFFFFF", shadowOpacity: 0.45, shadowRadius: 8 },
+  fishBody: { width: "100%", height: "82%", borderRadius: 999, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.82)", boxShadow: "0 0 8px rgba(255, 255, 255, 0.45)" },
   fishStripeOne: { position: "absolute", left: "26%", width: 7, height: "62%", borderRadius: 5, backgroundColor: "rgba(255,255,255,0.28)", transform: [{ rotate: "18deg" }] },
   fishStripeTwo: { position: "absolute", right: "24%", width: 6, height: "48%", borderRadius: 5, backgroundColor: "rgba(255,255,255,0.20)", transform: [{ rotate: "-18deg" }] },
   fishEye: { position: "absolute", right: "20%", top: "24%", width: 8, height: 8, borderRadius: 4, backgroundColor: "#FFFFFF", borderWidth: 2, borderColor: "#07172F" },
@@ -2022,7 +1444,7 @@ const styles = StyleSheet.create({
   freeSpinBanner: { minHeight: 46, borderRadius: 999, backgroundColor: "#D4AF37", paddingHorizontal: 16, marginBottom: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   freeSpinBannerText: { color: "#08080A", fontWeight: "900", letterSpacing: 1.2, fontSize: 12 },
   slotCabinet: { borderRadius: 28, backgroundColor: "#08080A", borderWidth: 1, borderColor: "rgba(212,175,55,0.35)", padding: 10, alignItems: "center" },
-  slotMachineFrame: { width: "100%", borderRadius: 24, padding: 12, borderWidth: 2, borderColor: "#D4AF37", shadowColor: "#D4AF37", shadowOpacity: 0.25, shadowRadius: 14 },
+  slotMachineFrame: { width: "100%", borderRadius: 24, padding: 12, borderWidth: 2, borderColor: "#D4AF37", boxShadow: "0 0 14px rgba(212, 175, 55, 0.25)" },
   slotMarquee: { minHeight: 38, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.35)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginBottom: 12 },
   slotKicker: { color: "#D4AF37", fontSize: 12, fontWeight: "900", letterSpacing: 3 },
   slotGrid: { backgroundColor: "#050507", borderRadius: 18, padding: 7, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)" },
@@ -2091,6 +1513,11 @@ const styles = StyleSheet.create({
   approveButton: { flex: 1, minHeight: 46, borderRadius: 999, backgroundColor: "#10B981", alignItems: "center", justifyContent: "center" },
   denyButton: { flex: 1, minHeight: 46, borderRadius: 999, backgroundColor: "#8B0000", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#D4AF37" },
   adminActionText: { color: "#FFFFFF", fontWeight: "900" },
+  stateGrid: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginVertical: 12 },
+  stateChip: { minWidth: 44, height: 36, borderRadius: 10, backgroundColor: "#1E1E28", borderWidth: 1, borderColor: "rgba(255,255,255,0.15)", alignItems: "center", justifyContent: "center", paddingHorizontal: 6 },
+  stateChipRestricted: { backgroundColor: "#8B0000", borderColor: "#FF6B6B" },
+  stateChipText: { color: "#9CA3AF", fontSize: 12, fontWeight: "800" },
+  stateChipTextRestricted: { color: "#FFFFFF" },
   tabs: { position: "absolute", left: 12, right: 12, bottom: 12, minHeight: 72, borderRadius: 28, backgroundColor: "rgba(20,20,25,0.96)", borderWidth: 1, borderColor: "rgba(212,175,55,0.2)", flexDirection: "row", justifyContent: "space-around", alignItems: "center", paddingHorizontal: 6 },
   tabButton: { minWidth: 58, minHeight: 58, alignItems: "center", justifyContent: "center", gap: 4 },
   tabText: { color: "#777783", fontSize: 11, fontWeight: "800" },
