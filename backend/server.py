@@ -444,14 +444,14 @@ def upsert_fishing_player(players: list[dict], user: UserResponse) -> list[dict]
             updated_players.append(player)
     if not found:
         updated_players.append({"user_id": user.user_id, "name": user.name, "score": 0.0, "shots": 0, "hits": 0, "last_seen": now})
-    return sorted(updated_players, key=lambda item: item.get("score", 0), reverse=True)[:8]
+    return sorted(updated_players, key=lambda item: item.get("score", 0), reverse=True)
 
 
 async def fishing_room_response(room: dict, user: UserResponse) -> FishingRoomResponse:
     wallet = await get_wallet(user.user_id)
     visible_room = room.copy()
     visible_room["fish"] = [drift_fish(fish) for fish in visible_room.get("fish", [])]
-    visible_room["players"] = sorted(visible_room.get("players", []), key=lambda item: item.get("score", 0), reverse=True)[:8]
+    visible_room["players"] = sorted(visible_room.get("players", []), key=lambda item: item.get("score", 0), reverse=True)
     visible_room["server_time"] = now_iso()
     visible_room["wallet"] = wallet
     return FishingRoomResponse(**visible_room)

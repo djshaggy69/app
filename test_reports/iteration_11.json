@@ -1,0 +1,48 @@
+{
+  "summary": "Retested Fishing Royale live-room fixes and core regressions. Backend fishing/auth/daily/slots suites passed; mobile web validated fishing entry, shoot flow, shared leaderboard payload, and back navigation.",
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": [
+      {
+        "component": "Expo web runtime logs",
+        "issue": "Non-blocking warnings persist: shadow* deprecation, useNativeDriver fallback on web, and periodic 'Premature close' Metro log noise."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_fishing_game.py",
+    "/app/backend/tests/test_casino_api.py",
+    "/app/backend/tests/test_daily_bonus_slot_upgrade.py",
+    "/app/test_reports/pytest/pytest_results_iteration11_regression.xml",
+    "/app/test_reports/ui_iteration_assets/ui_iteration11_initial_load.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration11_fishing_success.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration11_open_fishing_reliable.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration11_slots_regression_fail.jpeg"
+  ],
+  "action_items": [
+    "No blocker found for requested Fishing Royale fixes; proceed with main-agent verification/release flow.",
+    "Optional: clean up Expo web warning noise (shadow* migration/package compatibility) to improve QA signal-to-noise."
+  ],
+  "critical_code_review_comments": [
+    "`/app/frontend/app/index.tsx` is very large (>700 lines) and should be split into smaller feature modules/hooks to reduce regression risk.",
+    "Frontend uses `EXPO_PUBLIC_BACKEND_URL` while project guidance also references `EXPO_BACKEND_URL`; keep one env contract consistently across app/tests."
+  ],
+  "updated_files": [
+    "/app/test_reports/iteration_11.json"
+  ],
+  "success_rate": {
+    "backend": "100% (15/15)",
+    "frontend": "95% (all requested fishing flows passed; non-blocking automation flake observed during early forced slot tap attempts)"
+  },
+  "seed_data_creation": "Created TEST users via /api/auth/register during iteration 11 (test.iter11* emails).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Fishing flow is stable in web preview: `open-fishing` opens reliably, fish tap triggers `/api/game/fishing/shoot` 200 with `wallet` + `room.players`, and `fishing-back` returns lobby. Backend confirms multiplayer room roster is no longer truncated.",
+  "rca_of_issue": "Iteration 10 root cause (player truncation) appears resolved: current `upsert_fishing_player` no longer slices to top-8 and room responses include full roster. UI showed early slot navigation flake when using forced taps; normal tap/scroll flow opened slots correctly."
+}

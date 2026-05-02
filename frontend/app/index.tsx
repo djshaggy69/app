@@ -830,6 +830,17 @@ export default function Index() {
                 </LinearGradient>
               </Animated.View>
 
+              <Pressable testID="open-fishing" onPress={() => setScreen("fishing")} style={({ pressed }) => [styles.liveFeatureCard, pressed && styles.pressed]}>
+                <LinearGradient colors={["#063B61", "#041B3D"]} style={styles.liveFeatureInner}>
+                  <View style={styles.liveFeatureIcon}><MaterialCommunityIcons name="fish" size={34} color="#00E5FF" /></View>
+                  <View style={styles.gameTextWrap}>
+                    <Text style={styles.gameTitle}>Fishing Royale Live</Text>
+                    <Text style={styles.gameCopy}>Shared reef room with moving fish and live crew scores.</Text>
+                  </View>
+                  <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View>
+                </LinearGradient>
+              </Pressable>
+
               <SectionTitle title="Featured Game" />
               <Pressable testID="open-slots" onPress={() => setScreen("slots")} style={({ pressed }) => [styles.gameCard, pressed && styles.pressed]}>
                 <View style={styles.gameIcon}>
@@ -841,7 +852,7 @@ export default function Index() {
                 </View>
                 <Ionicons name="chevron-forward" size={22} color="#A1A1AA" />
               </Pressable>
-              <Pressable testID="open-fishing" onPress={() => setScreen("fishing")} style={({ pressed }) => [styles.gameCard, styles.gameCardSpacing, pressed && styles.pressed]}>
+              <Pressable testID="open-fishing-card" onPress={() => setScreen("fishing")} style={({ pressed }) => [styles.gameCard, styles.gameCardSpacing, pressed && styles.pressed]}>
                 <View style={styles.gameIcon}>
                   <MaterialCommunityIcons name="fish" size={42} color="#00E5FF" />
                 </View>
@@ -1737,6 +1748,9 @@ const styles = StyleSheet.create({
   heroButton: { alignSelf: "flex-start", backgroundColor: "#D4AF37", minHeight: 46, paddingHorizontal: 20, borderRadius: 999, alignItems: "center", justifyContent: "center" },
   heroButtonText: { color: "#08080A", fontWeight: "900" },
   disabledButton: { backgroundColor: "#5B5B66" },
+  liveFeatureCard: { borderRadius: 22, overflow: "hidden", marginBottom: 24, borderWidth: 1, borderColor: "rgba(0,229,255,0.34)" },
+  liveFeatureInner: { minHeight: 104, padding: 15, flexDirection: "row", alignItems: "center", gap: 12 },
+  liveFeatureIcon: { width: 62, height: 62, borderRadius: 20, backgroundColor: "rgba(0,229,255,0.12)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(0,229,255,0.35)" },
   sectionTitle: { color: "#FFFFFF", fontSize: 24, fontWeight: "900", marginBottom: 14 },
   gameCard: { minHeight: 124, borderRadius: 22, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.22)", padding: 16, flexDirection: "row", alignItems: "center", gap: 14 },
   gameCardSpacing: { marginTop: 12 },
