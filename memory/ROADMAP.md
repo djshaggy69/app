@@ -1,21 +1,28 @@
 # Roadmap
 
-## P0 — Critical (must ship)
-- [x] index.tsx refactoring (DONE)
-- [x] Fish swimming animations + cannon projectiles (DONE)
-- [x] Admin Compliance Settings UI (DONE)
+## ✅ Completed (P0/P1)
+- Custom email auth + Emergent Google OAuth
+- Dual wallet (GC + SC) with full transaction ledger
+- Daily bonus system
+- Stripe coin package purchases
+- SC redemption compliance workflow
+- Admin dashboard (redemption review + eligibility config)
+- Gold Mine Royale (5x3 slots, free spins, auto-spin, turbo mode)
+- Fishing Royale Live (multiplayer arena, swimming fish, cannon projectiles)
+- Live Multiplayer Blackjack (hit/stand/double, dealer AI, multiplayer tables)
+- Live Roulette (American wheel, shared table, inside + outside bets, SVG wheel animation)
+- Three Card Poker (Pair Plus side bet, play/fold vs dealer, hand ranking)
 
-## P1 — High Priority (next sprint)
-- [ ] Live Multiplayer Roulette game (user requested, next in build order)
-- [ ] Three Card Poker vs Dealer (live multiplayer)
+## P2 — Next Sprint
+- [ ] Slots paytable / help modal
+- [ ] Buy-bonus entry for Slots
+- [ ] Editable restricted-state controls in Admin UI (UI done, needs more polish)
+- [ ] Sound effects for games
+- [ ] Push notifications for daily bonus reminder
 
-## P2 — Medium Priority
-- [ ] Paytable/help modal and buy-bonus entry for Slots
-- [ ] Push notifications for wins / daily bonus reminders
-- [ ] In-game chat for multiplayer tables
-
-## P3 — Low Priority / Nice-to-have
-- [ ] Environment variable naming consistency (EXPO_PUBLIC_BACKEND_URL vs EXPO_BACKEND_URL in CI)
-- [ ] Further deprecation warning cleanup (3rd-party library level)
-- [ ] User profile page with avatar and stats
-- [ ] Leaderboard page across all games
+## P3 — Future
+- [ ] Mobile app build (APK/IPA) via Emergent publish button
+- [ ] Tournament/leaderboard system
+- [ ] VIP loyalty tiers
+- [ ] Referral program
+- [ ] Live chat for multiplayer tables

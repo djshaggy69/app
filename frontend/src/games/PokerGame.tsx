@@ -345,14 +345,14 @@ export default function PokerGame({
                   <TextInput value={pairPlusInput} onChangeText={setPairPlusInput} keyboardType="decimal-pad" style={[styles.betInput, {borderColor:"#9B5CFF"}]} />
                 </View>
               </View>
-              <Pressable onPress={placeBet} disabled={busy} style={[styles.primaryBtn, {backgroundColor:"#9B5CFF"}]}>
+              <Pressable testID="poker-place-bets-btn" onPress={placeBet} disabled={busy} style={[styles.primaryBtn, {backgroundColor:"#9B5CFF"}]}>
                 <Text style={styles.primaryBtnText}>{busy ? "Placing…" : "Place Bets & Wait for Deal"}</Text>
               </Pressable>
             </>
           )}
 
           {isWaiting && myPlayer?.status === "bet" && (
-            <Pressable onPress={dealCards} disabled={busy} style={[styles.primaryBtn, {backgroundColor:"#D4AF37"}]}>
+            <Pressable testID="poker-deal-btn" onPress={dealCards} disabled={busy} style={[styles.primaryBtn, {backgroundColor:"#D4AF37"}]}>
               <MaterialCommunityIcons name="cards" size={22} color="#08080A" />
               <Text style={[styles.primaryBtnText, {color:"#08080A"}]}>{busy ? "Dealing…" : "Deal Cards"}</Text>
             </Pressable>
@@ -360,10 +360,10 @@ export default function PokerGame({
 
           {isDealt && myPlayer?.status === "dealt" && (
             <View style={styles.playFoldRow}>
-              <Pressable onPress={() => doAction("play")} disabled={busy} style={[styles.actionBtn, {backgroundColor:"#10B981"}]}>
+              <Pressable testID="poker-play-btn" onPress={() => doAction("play")} disabled={busy} style={[styles.actionBtn, {backgroundColor:"#10B981"}]}>
                 <Text style={styles.actionBtnText}>PLAY{"\n"}(Match Ante)</Text>
               </Pressable>
-              <Pressable onPress={() => doAction("fold")} disabled={busy} style={[styles.actionBtn, {backgroundColor:"#EF4444"}]}>
+              <Pressable testID="poker-fold-btn" onPress={() => doAction("fold")} disabled={busy} style={[styles.actionBtn, {backgroundColor:"#EF4444"}]}>
                 <Text style={styles.actionBtnText}>FOLD{"\n"}(Forfeit)</Text>
               </Pressable>
             </View>

@@ -419,7 +419,7 @@ export default function RouletteGame({
 
         {/* Betting Grid or New Round */}
         {isResolved ? (
-          <Pressable onPress={newRound} style={styles.newRoundBtn}>
+              <Pressable testID="roulette-new-round-btn" onPress={newRound} style={styles.newRoundBtn}>
             <MaterialCommunityIcons name="refresh" size={22} color="#08080A" />
             <Text style={styles.newRoundText}>New Round</Text>
           </Pressable>
@@ -453,7 +453,7 @@ export default function RouletteGame({
               <Pressable onPress={clearBets} disabled={myBets.length === 0} style={[styles.clearBtn, myBets.length===0 && {opacity:0.4}]}>
                 <Ionicons name="trash-outline" size={20} color="#FF6B6B" />
               </Pressable>
-              <Pressable onPress={spin} disabled={spinning || myBets.length === 0} style={[styles.spinBtn, (spinning||myBets.length===0) && {opacity:0.5}]}>
+              <Pressable testID="roulette-spin-btn" onPress={spin} disabled={spinning || myBets.length === 0} style={[styles.spinBtn, (spinning||myBets.length===0) && {opacity:0.5}]}>
                 <LinearGradient colors={["#FFD700","#B8860B"]} style={styles.spinBtnInner}>
                   <Text style={styles.spinBtnText}>{spinning ? "SPINNING…" : "SPIN"}</Text>
                 </LinearGradient>

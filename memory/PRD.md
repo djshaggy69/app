@@ -28,48 +28,29 @@ Build a mobile-first social casino app. Features: dual-currency (Gold Coins GC +
 ## Key File Structure
 ```
 /app
-├── backend
-│   ├── .env (MONGO_URL, DB_NAME, JWT_SECRET, STRIPE_KEY, FIRST_ADMIN_EMAIL)
-│   ├── server.py (all FastAPI endpoints)
-│   └── tests/
-└── frontend
-    ├── .env (EXPO_PUBLIC_BACKEND_URL, etc.)
-    ├── app/index.tsx (main lobby, auth, store, redeem, activity, rules, admin)
-    └── src
-        ├── types.ts
-        ├── constants.ts
-        ├── api.ts
-        ├── components/SharedComponents.tsx
-        └── games/
-            ├── BlackjackGame.tsx
-            ├── FishingGame.tsx (with swimming animations + cannon projectiles)
-            └── SlotsGame.tsx
+├── backend/server.py  — All FastAPI endpoints + game logic
+├── frontend/app/index.tsx  — Main UI, lobby, auth, wallet, admin
+└── frontend/src/games/
+    ├── SlotsGame.tsx     — Gold Mine Royale (5x3 slots)
+    ├── FishingGame.tsx   — Fishing Royale Live (multiplayer arcade)
+    ├── BlackjackGame.tsx — Live Multiplayer Blackjack
+    ├── RouletteGame.tsx  — Live Roulette (American wheel, SVG)
+    └── PokerGame.tsx     — Three Card Poker (Pair Plus)
 ```
 
-## Key DB Collections
-- `users`, `wallets`, `transactions`, `redemptions`
-- `fishing_rooms`, `blackjack_rooms`
-- `slot_bonus_rounds`, `daily_claims`, `payment_transactions`
-- `user_sessions`, `app_config`
+## Games Implemented
+1. **Gold Mine Royale** — 5x3 slots with free spins, auto-spin, turbo mode
+2. **Fishing Royale Live** — multiplayer 4-seat arena, swimming fish animations, cannon projectiles
+3. **Live Blackjack** — multiplayer tables, hit/stand/double, dealer AI
+4. **Live Roulette** — American wheel (0+00), shared table, all inside+outside bet types, SVG wheel animation
+5. **Three Card Poker** — Pair Plus side bet, play/fold vs dealer, dealer qualification rule
 
-## Key API Endpoints
-- Auth: POST /api/auth/login, /register, /google-oauth
-- Wallet: GET /api/wallet, /transactions, /wallet/daily-bonus/status, POST /wallet/daily-bonus
-- Store: GET /api/store/packages, POST /api/payments/checkout
-- Redeem: POST /api/redemptions, GET /api/redemptions
-- Games:
-  - Slots: GET /api/game/slots/spin, /game/slots/bonus
-  - Fishing: GET /api/game/fishing/tables, /game/fishing/room/{id}, POST /game/fishing/join, /game/fishing/shoot
-  - Blackjack: GET /api/game/blackjack/tables, POST /game/blackjack/join, /bet, /hit, /stand, /double, /new-round
-- Admin: GET /api/admin/summary, /admin/redemptions, PUT /admin/eligibility/config
-
-## Test Credentials
-See `/app/memory/test_credentials.md`
-
----
-
-## CHANGELOG
-See `/app/memory/CHANGELOG.md`
-
-## ROADMAP
-See `/app/memory/ROADMAP.md`
+## API Endpoints (Key)
+- Auth: POST /api/auth/login, POST /api/auth/register, GET /api/auth/me
+- Wallet: GET /api/wallet, GET /api/transactions, POST /api/wallet/daily-bonus
+- Store: GET /api/store/packages, POST /api/store/purchase
+- Redeem: POST /api/redemptions/submit
+- Blackjack: GET /api/game/blackjack/tables, POST /api/game/blackjack/join, /bet, /hit, /stand, /double, /new-round
+- Roulette: GET /api/game/roulette/tables, POST /api/game/roulette/join, /bet, /spin, /new-round
+- Poker: GET /api/game/poker/tables, POST /api/game/poker/join, /bet, /deal, /action, /new-round
+- Admin: GET /api/admin/redemptions, PUT /api/admin/eligibility/config
