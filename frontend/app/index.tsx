@@ -226,7 +226,7 @@ export default function Index() {
     if (!authToken) return;
     try {
       const data = await apiFetch("/wallet/daily-bonus/status", {}, authToken);
-      setDailyReady(data.claimed);
+      setDailyReady(Boolean(data.ready));
       setDailyNext(data.next_claim_at || null);
       setMessage(data.message);
     } catch {
@@ -642,7 +642,7 @@ export default function Index() {
                   <Text style={styles.heroKicker}>DAILY BONUS</Text>
                   <Text style={styles.heroTitle}>5,000 GC + 0.50 SC</Text>
                   <Text style={styles.heroCopy}>{dailyReady ? "Ready now. Tap once to add it to your wallet." : `Claimed today. Next unlock: ${dailyNext ? new Date(dailyNext).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "midnight UTC"}.`}</Text>
-                  <Pressable testID="daily-bonus-button" disabled={busy || !dailyReady} onPress={claimDaily} style={[styles.heroButton, !dailyReady && styles.disabledButton]}>
+                  <Pressable testID="daily-bonus-button" accessibilityRole="button" accessibilityState={{ disabled: busy || !dailyReady }} disabled={busy || !dailyReady} onPress={claimDaily} style={[styles.heroButton, !dailyReady && styles.disabledButton]}>
                     <Text style={styles.heroButtonText}>{busy ? "Working..." : dailyReady ? "Claim Bonus" : "Claimed Today"}</Text>
                   </Pressable>
                 </LinearGradient>

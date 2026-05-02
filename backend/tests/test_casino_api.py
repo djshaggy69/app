@@ -109,6 +109,8 @@ def test_daily_bonus_once_and_wallet_update(api_client, valid_base_url, auth_tok
     assert claim.status_code == 200
     claim_data = claim.json()
     assert "next_claim_at" in claim_data
+    assert claim_data["ready"] is False
+    assert claim_data["claimed_today"] is True
 
     post = api_client.get(
         f"{valid_base_url}/api/auth/me",

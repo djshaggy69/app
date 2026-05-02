@@ -149,6 +149,8 @@ class SpinResponse(BaseModel):
 
 class DailyBonusResponse(BaseModel):
     claimed: bool
+    ready: bool
+    claimed_today: bool
     message: str
     gold_coins: float
     sweeps_coins: float
@@ -560,6 +562,8 @@ async def daily_bonus(user: UserResponse = Depends(current_user)):
     if existing:
         return DailyBonusResponse(
             claimed=False,
+            ready=False,
+            claimed_today=True,
             message="Daily bonus already claimed. Next bonus unlocks at midnight UTC.",
             gold_coins=0,
             sweeps_coins=0,
@@ -580,6 +584,8 @@ async def daily_bonus(user: UserResponse = Depends(current_user)):
     await record_transaction(user.user_id, "daily_bonus", "sc", sc_bonus, wallet_doc["sweeps_coins"], "Daily Sweeps Coins bonus")
     return DailyBonusResponse(
         claimed=True,
+        ready=False,
+        claimed_today=True,
         message="Daily bonus claimed.",
         gold_coins=gc_bonus,
         sweeps_coins=sc_bonus,
@@ -596,7 +602,9 @@ async def daily_bonus_status(user: UserResponse = Depends(current_user)):
     next_claim_at = datetime(tomorrow.year, tomorrow.month, tomorrow.day, tzinfo=timezone.utc).isoformat()
     wallet_current = await get_wallet(user.user_id)
     return DailyBonusResponse(
-        claimed=not bool(existing),
+        claimed=False,
+        ready=not bool(existing),
+        claimed_today=bool(existing),
         message="Daily bonus ready." if not existing else "Daily bonus already claimed. Next bonus unlocks at midnight UTC.",
         gold_coins=5000.0 if not existing else 0,
         sweeps_coins=0.5 if not existing else 0,

@@ -47,7 +47,8 @@ def test_daily_bonus_status_ready_for_new_user(valid_base_url):
     )
     assert status.status_code == 200
     data = status.json()
-    assert data["claimed"] is True
+    assert data["ready"] is True
+    assert data["claimed_today"] is False
     assert data["gold_coins"] == 5000.0
     assert data["sweeps_coins"] == 0.5
     assert isinstance(data.get("next_claim_at"), str)
@@ -64,6 +65,8 @@ def test_daily_bonus_claim_then_second_claim_does_not_credit(valid_base_url):
     assert claim_1.status_code == 200
     claim_1_data = claim_1.json()
     assert claim_1_data["claimed"] is True
+    assert claim_1_data["ready"] is False
+    assert claim_1_data["claimed_today"] is True
     assert claim_1_data["wallet"]["gold_coins"] == pytest.approx(wallet_before["gold_coins"] + 5000.0, rel=0, abs=0.01)
     assert claim_1_data["wallet"]["sweeps_coins"] == pytest.approx(wallet_before["sweeps_coins"] + 0.5, rel=0, abs=0.01)
 
@@ -75,6 +78,8 @@ def test_daily_bonus_claim_then_second_claim_does_not_credit(valid_base_url):
     assert claim_2.status_code == 200
     claim_2_data = claim_2.json()
     assert claim_2_data["claimed"] is False
+    assert claim_2_data["ready"] is False
+    assert claim_2_data["claimed_today"] is True
     assert "already claimed" in claim_2_data["message"].lower()
     assert claim_2_data["gold_coins"] == 0
     assert claim_2_data["sweeps_coins"] == 0
@@ -88,7 +93,8 @@ def test_daily_bonus_claim_then_second_claim_does_not_credit(valid_base_url):
     )
     assert status_after_claim.status_code == 200
     status_data = status_after_claim.json()
-    assert status_data["claimed"] is False
+    assert status_data["ready"] is False
+    assert status_data["claimed_today"] is True
     assert "already claimed" in status_data["message"].lower()
 
 
