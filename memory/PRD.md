@@ -48,6 +48,8 @@ User has a casino starter and approved building the recommended next step: a mob
 - Fixed Fishing live-room roster after testing: server now keeps joined/shooting users visible instead of truncating authoritative player state.
 - Upgraded Fishing to match the user’s table-based reference: added `/api/game/fishing/tables`, multiple visible tables, 4 seats max per table, open/full status, quick join, selected-table join, seat cards, and table lobby before gameplay.
 - Improved lobby reliability by moving `open-slots` to a high visible card so Gold Mine Royale opens reliably after returning from Fishing.
+- Upgraded Fishing graphics to match newer user references: layered underwater reef background, treasure chest jackpot, light rays, coral clusters, bubbles, shipwreck silhouette, crosshair, enhanced fish sprites with glow/tail/stripe/eye details, readable multipliers, and impact bursts.
+- Hardened Fishing table hygiene: public lobby now only shows clean numeric Gold Reef Tables 1-99, excludes private/test/timestamp rooms, and cleans stale players after timeout.
 
 ## Testing Summary
 - Self-tested backend via curl/register/login/me/daily bonus/GC spin/SC spin/transactions.
@@ -63,6 +65,7 @@ User has a casino starter and approved building the recommended next step: a mob
 - Slot controls regression: testing agent verified Auto/Fast/back/banner/info/safe layout in `/app/test_reports/iteration_9.json`; backend focused tests passed 5/5.
 - Fishing Royale testing: initial iteration identified roster and entry issues in `/app/test_reports/iteration_10.json`; fixes retested successfully in `/app/test_reports/iteration_11.json` with 15/15 backend regression tests passing and mobile fish tap/back flow verified.
 - Fishing table upgrade testing: testing agent verified table lobby and 4-seat behavior in `/app/test_reports/iteration_12.json`; follow-up self-test verified Quick Join, fish shooting, two-step back navigation, and slot card reliability after fishing.
+- Fishing graphics/table regression: testing agent verified upgraded reef graphics, readable multipliers, clean table names, Quick Join, fish tap/catch celebration, and 10/10 backend fishing tests in `/app/test_reports/iteration_13.json`.
 
 ## Remaining Backlog
 ### P0
