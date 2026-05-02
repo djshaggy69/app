@@ -42,6 +42,8 @@ User has a casino starter and approved building the recommended next step: a mob
 - Added richer win/bonus celebration overlay with animated scale/fade, confetti accents, bonus/free-spin banner, and FREE SPIN button mode.
 - Rebuilt the slot as a dedicated full-screen `Gold Mine Royale` play mode inspired by user reference: promo banner, jackpot ribbon, gold mine title coin, ornate 5x3 icon reel cabinet, giant spin controls, balance/play level deck, full-screen back control, and no tab/header clutter during gameplay.
 - Added stable full-screen slot test IDs for wallet, reel grid, reel symbols, and message plate to support deterministic UI testing.
+- Fixed full-screen slot controls: Auto Spin now repeats/toggles off, Fast Forward speeds spin settling, Info opens a pay/help panel, promo close hides the banner, and Back exits safely to lobby.
+- Fixed mobile ergonomics: full-screen slot uses safe-area padding, promo close target is 46x46, bet input stays inside 390x844 viewport, and compacted cabinet/control layout avoids reel-border overlap.
 
 ## Testing Summary
 - Self-tested backend via curl/register/login/me/daily bonus/GC spin/SC spin/transactions.
@@ -54,6 +56,7 @@ User has a casino starter and approved building the recommended next step: a mob
 - Daily bonus + slot upgrade testing: `30 passed` across backend suites; testing agent verified bonus and upgraded slot in `/app/test_reports/iteration_5.json`; final preview confirmed daily ready/claimed states and 5x3 slot spin.
 - Bonus/free-spin testing: testing agent verified backend + frontend in `/app/test_reports/iteration_6.json`; added `/app/backend/tests/test_slot_bonus_rounds.py`; local regression confirmed 13 focused casino/slot tests passed after cleanup.
 - Full-screen reference-style slot testing: testing agent verified in `/app/test_reports/iteration_7.json`; follow-up self-test confirmed stable IDs and post-spin message/wallet updates.
+- Slot controls regression: testing agent verified Auto/Fast/back/banner/info/safe layout in `/app/test_reports/iteration_9.json`; backend focused tests passed 5/5.
 
 ## Remaining Backlog
 ### P0
