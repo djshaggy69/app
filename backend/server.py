@@ -27,7 +27,9 @@ db = client[os.environ['DB_NAME']]
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
-JWT_SECRET = os.environ.get("JWT_SECRET", "flat-mountain-dev-secret-change-me")
+JWT_SECRET = os.environ.get("JWT_SECRET")
+if not JWT_SECRET:
+    raise RuntimeError("JWT_SECRET must be configured")
 JWT_ALGORITHM = "HS256"
 SESSION_DAYS = 7
 
