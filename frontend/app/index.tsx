@@ -667,6 +667,32 @@ export default function Index() {
     );
   }
 
+  if (screen === "slots") {
+    return (
+      <FullScreenSlotGame
+        wallet={wallet}
+        currency={currency}
+        setCurrency={setCurrency}
+        bet={bet}
+        setBet={setBet}
+        currentBalance={currentBalance}
+        slotGrid={slotGrid}
+        winningLines={winningLines}
+        jackpotMeter={jackpotMeter}
+        freeSpinsRemaining={freeSpinsRemaining}
+        bonusCurrency={bonusCurrency}
+        bonusMultiplier={bonusMultiplier}
+        spinning={spinning}
+        message={message}
+        spin={spin}
+        celebration={celebration}
+        celebrateScale={celebrateScale}
+        celebrateOpacity={celebrateOpacity}
+        onBack={() => setScreen("lobby")}
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <LinearGradient colors={["#08080A", "#140909", "#08080A"]} style={styles.screen}>
@@ -705,8 +731,8 @@ export default function Index() {
                   <MaterialCommunityIcons name="slot-machine" size={42} color="#D4AF37" />
                 </View>
                 <View style={styles.gameTextWrap}>
-                  <Text style={styles.gameTitle}>Flat-Mountain Slots</Text>
-                  <Text style={styles.gameCopy}>Server-powered spins, GC/SC wagering, premium Vegas feel.</Text>
+                  <Text style={styles.gameTitle}>Gold Mine Royale</Text>
+                  <Text style={styles.gameCopy}>Open the dedicated full-screen mountain slot.</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={22} color="#A1A1AA" />
               </Pressable>
@@ -714,7 +740,7 @@ export default function Index() {
             </View>
           )}
 
-          {screen === "slots" && (
+          {false && (
             <View>
               <View style={styles.slotTopBar}>
                 <View>
@@ -754,7 +780,7 @@ export default function Index() {
                     <Text style={styles.machineFooterText}>10 LINES</Text>
                   </View>
                 </LinearGradient>
-                {celebration && <CelebrationOverlay celebration={celebration} scale={celebrateScale} opacity={celebrateOpacity} />}
+                {celebration && <CelebrationOverlay celebration={celebration as NonNullable<Celebration>} scale={celebrateScale} opacity={celebrateOpacity} />}
                 <Text style={[styles.slotMessage, winningLines.length > 0 && styles.winMessage]}>{message}</Text>
                 <PaylineSummary lines={winningLines} currency={currency} />
               </View>
@@ -999,6 +1025,207 @@ function RuleItem({ title, body }: { title: string; body: string }) {
   );
 }
 
+function FullScreenSlotGame({
+  wallet,
+  currency,
+  setCurrency,
+  bet,
+  setBet,
+  currentBalance,
+  slotGrid,
+  winningLines,
+  jackpotMeter,
+  freeSpinsRemaining,
+  bonusCurrency,
+  bonusMultiplier,
+  spinning,
+  message,
+  spin,
+  celebration,
+  celebrateScale,
+  celebrateOpacity,
+  onBack,
+}: {
+  wallet: Wallet;
+  currency: "gc" | "sc";
+  setCurrency: (value: "gc" | "sc") => void;
+  bet: string;
+  setBet: (value: string) => void;
+  currentBalance: number;
+  slotGrid: string[][];
+  winningLines: WinningLine[];
+  jackpotMeter: number;
+  freeSpinsRemaining: number;
+  bonusCurrency: "gc" | "sc" | null;
+  bonusMultiplier: number;
+  spinning: boolean;
+  message: string;
+  spin: () => void;
+  celebration: Celebration;
+  celebrateScale: Animated.Value;
+  celebrateOpacity: Animated.Value;
+  onBack: () => void;
+}) {
+  const bonusActive = freeSpinsRemaining > 0 && bonusCurrency === currency;
+  return (
+    <SafeAreaView style={styles.fullSlotSafe}>
+      <LinearGradient colors={["#090315", "#210B2F", "#6B1F3B", "#100612"]} style={styles.fullSlotScreen}>
+        <View style={styles.mineGlowOne} />
+        <View style={styles.mineGlowTwo} />
+        <View style={styles.fullTopBar}>
+          <Pressable testID="slot-back" onPress={onBack} style={styles.roundGlassButton}>
+            <Ionicons name="chevron-back" size={24} color="#FFE9A3" />
+          </Pressable>
+          <View style={styles.fullWalletStrip}>
+            <View style={styles.fullWalletPill}>
+              <Ionicons name="ellipse" size={13} color="#FFD700" />
+              <Text style={styles.fullWalletText}>{wallet.gold_coins.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
+            </View>
+            <View style={styles.fullWalletPill}>
+              <Ionicons name="diamond" size={15} color="#00E5FF" />
+              <Text style={styles.fullWalletText}>{wallet.sweeps_coins.toFixed(2)}</Text>
+            </View>
+          </View>
+          <Pressable testID="slot-info" style={styles.roundGlassButton}>
+            <Ionicons name="information" size={22} color="#FFE9A3" />
+          </Pressable>
+        </View>
+
+        <View style={styles.promoBannerMine}>
+          <MaterialCommunityIcons name="gift" size={22} color="#FFD700" />
+          <View style={styles.promoTextWrap}>
+            <Text style={styles.promoTitle}>Mountain Bonus Code</Text>
+            <Text style={styles.promoCopy}>Daily drops can unlock Coins, Free Spins, and mine boosts.</Text>
+          </View>
+          <Ionicons name="close" size={22} color="#FFFFFF" />
+        </View>
+
+        <View style={styles.jackpotRibbonMine}>
+          <JackpotTile label="GRAND" value={jackpotMeter.toLocaleString(undefined, { maximumFractionDigits: 0 })} color="#AA1018" />
+          <JackpotTile label="MAJOR" value="50,000" color="#034EA2" />
+          <JackpotTile label="MINOR" value="10,000" color="#006B3F" />
+        </View>
+
+        <View style={styles.mineHeroArea}>
+          <View style={styles.mountainPeakLeft} />
+          <View style={styles.mountainPeakRight} />
+          <LinearGradient colors={["#FFF4B8", "#D4AF37", "#7A3F08"]} style={styles.titleCoin}>
+            <Text style={styles.titleCoinTop}>FLAT-MOUNTAIN</Text>
+            <Text style={styles.titleCoinMain}>GOLD MINE</Text>
+            <Text style={styles.titleCoinBottom}>FREE SPIN COMBO</Text>
+          </LinearGradient>
+        </View>
+
+        {bonusActive && (
+          <View style={styles.fullBonusBanner}>
+            <MaterialCommunityIcons name="star-four-points" size={20} color="#08080A" />
+            <Text style={styles.fullBonusText}>{freeSpinsRemaining} FREE SPINS • {bonusMultiplier}X WINS</Text>
+          </View>
+        )}
+
+        <View style={styles.ornateReelFrame}>
+          <View style={styles.goldRailTop} />
+          <View style={styles.fullSlotGrid}>
+            {slotGrid.map((row, rowIndex) => (
+              <View key={`full-row-${rowIndex}`} style={styles.fullSlotGridRow}>
+                {row.map((symbol, colIndex) => {
+                  const active = winningLines.some((line) => colIndex < line.matches && line.pattern[colIndex] === rowIndex);
+                  return <GoldMineSymbol key={`${rowIndex}-${colIndex}-${symbol}`} symbol={symbol} active={active} spinning={spinning} />;
+                })}
+              </View>
+            ))}
+          </View>
+          <View style={styles.reelMessagePlate}>
+            <Text style={styles.reelMessageText}>{bonusActive ? "FREE SPIN ROUND" : message || "HAVE FUN!"}</Text>
+          </View>
+          <View style={styles.goldRailBottom} />
+          {celebration && <CelebrationOverlay celebration={celebration} scale={celebrateScale} opacity={celebrateOpacity} />}
+        </View>
+
+        <View style={styles.fullControlsDeck}>
+          <View style={styles.fullControlTopRow}>
+            <Pressable testID="full-gc-switch" onPress={() => setCurrency("gc")} style={[styles.fullCoinToggle, currency === "gc" && styles.fullCoinToggleActiveGold]}>
+              <Text style={[styles.fullCoinToggleText, currency === "gc" && styles.fullCoinToggleTextActive]}>GC</Text>
+            </Pressable>
+            <Pressable testID="full-sc-switch" onPress={() => setCurrency("sc")} style={[styles.fullCoinToggle, currency === "sc" && styles.fullCoinToggleActiveBlue]}>
+              <Text style={[styles.fullCoinToggleText, currency === "sc" && styles.fullCoinToggleTextActive]}>SC</Text>
+            </Pressable>
+          </View>
+          <View style={styles.playLevelPanel}>
+            <Text style={styles.panelLabel}>BALANCE</Text>
+            <Text style={styles.panelValue}>{currentBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+            <Pressable testID="full-bet-minus" onPress={() => setBet(String(Math.max(currency === "gc" ? 1 : 0.1, Number(bet) - (currency === "gc" ? 50 : 0.5))))} style={styles.levelButton}>
+              <Text style={styles.levelButtonText}>−</Text>
+            </Pressable>
+            <View style={styles.playLevelCenter}>
+              <Text style={styles.panelLabel}>PLAY LEVEL</Text>
+              <TextInput testID="full-bet-input" value={bet} onChangeText={setBet} keyboardType="decimal-pad" style={styles.fullBetInput} />
+            </View>
+            <Pressable testID="full-bet-plus" onPress={() => setBet(String(Number(bet) + (currency === "gc" ? 50 : 0.5)))} style={styles.levelButton}>
+              <Text style={styles.levelButtonText}>+</Text>
+            </Pressable>
+            <View style={styles.winPanelMini}>
+              <Text style={styles.panelLabel}>LINES</Text>
+              <Text style={styles.panelValue}>10</Text>
+            </View>
+          </View>
+          <View style={styles.spinControlRow}>
+            <Pressable testID="full-auto" style={styles.sideSpinButton}>
+              <MaterialCommunityIcons name="autorenew" size={32} color="#FFFFFF" />
+            </Pressable>
+            <Pressable testID="spin-button" disabled={spinning} onPress={spin} style={({ pressed }) => [styles.giantSpinButton, pressed && styles.pressed, spinning && styles.disabled]}>
+              <LinearGradient colors={["#1A2646", "#050914"]} style={styles.giantSpinInner}>
+                <MaterialCommunityIcons name={spinning ? "timer-sand" : "refresh"} size={58} color="#FFFFFF" />
+              </LinearGradient>
+            </Pressable>
+            <Pressable testID="full-fast" style={styles.sideSpinButton}>
+              <MaterialCommunityIcons name="fast-forward" size={34} color="#FFFFFF" />
+            </Pressable>
+          </View>
+          <Text style={styles.fullFooterTicker}>Gold Mine Royale • {bonusActive ? "Bonus round active" : "3+ CROWN scatters unlock Free Spins"}</Text>
+        </View>
+      </LinearGradient>
+    </SafeAreaView>
+  );
+}
+
+function JackpotTile({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <View style={[styles.jackpotTileMine, { backgroundColor: color }]}> 
+      <Text style={styles.jackpotTileLabel}>{label}</Text>
+      <Text style={styles.jackpotTileValue}>{value}</Text>
+    </View>
+  );
+}
+
+function GoldMineSymbol({ symbol, active, spinning }: { symbol: string; active: boolean; spinning: boolean }) {
+  const iconMap: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> = {
+    SEVEN: "numeric-7-box",
+    WILD: "star-four-points",
+    CROWN: "crown",
+    DIAMOND: "diamond-stone",
+    BAR: "gold",
+    BELL: "bell-ring",
+    CHERRY: "fruit-cherries",
+    HORSESHOE: "horseshoe",
+  };
+  const colors: Record<string, string> = {
+    SEVEN: "#FF2E2E",
+    WILD: "#9B5CFF",
+    CROWN: "#FFD700",
+    DIAMOND: "#00E5FF",
+    BAR: "#FFB000",
+    BELL: "#FFDD75",
+    CHERRY: "#FF3B6B",
+    HORSESHOE: "#35D07F",
+  };
+  return (
+    <LinearGradient colors={active ? ["#FFF7C2", "#FFD700"] : ["#09103A", "#02051C"]} style={[styles.goldSymbolTile, active && styles.goldSymbolTileWin, spinning && styles.slotCellSpin]}>
+      <MaterialCommunityIcons name={iconMap[symbol] || "diamond-stone"} size={38} color={active ? "#421B00" : colors[symbol] || "#FFD700"} />
+    </LinearGradient>
+  );
+}
+
 function SlotSymbol({ symbol, active, spinning }: { symbol: string; active: boolean; spinning: boolean }) {
   const iconMap: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> = {
     SEVEN: "numeric-7-box",
@@ -1087,6 +1314,61 @@ function Tab({ id, active, icon, label, onPress }: { id: AppScreen; active: stri
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#08080A" },
   screen: { flex: 1 },
+  fullSlotSafe: { flex: 1, backgroundColor: "#090315" },
+  fullSlotScreen: { flex: 1, paddingHorizontal: 10, paddingTop: 8, paddingBottom: 8, overflow: "hidden" },
+  mineGlowOne: { position: "absolute", width: 420, height: 420, borderRadius: 210, backgroundColor: "rgba(168,64,255,0.28)", top: 120, alignSelf: "center" },
+  mineGlowTwo: { position: "absolute", width: 460, height: 280, borderRadius: 230, backgroundColor: "rgba(255,112,67,0.22)", bottom: 80, alignSelf: "center" },
+  fullTopBar: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", zIndex: 3 },
+  roundGlassButton: { width: 46, height: 46, borderRadius: 23, backgroundColor: "rgba(8,8,10,0.72)", borderWidth: 1, borderColor: "rgba(255,215,0,0.38)", alignItems: "center", justifyContent: "center" },
+  fullWalletStrip: { flex: 1, flexDirection: "row", justifyContent: "center", gap: 8, paddingHorizontal: 8 },
+  fullWalletPill: { minHeight: 38, minWidth: 112, borderRadius: 20, backgroundColor: "rgba(7,9,24,0.78)", borderWidth: 1, borderColor: "rgba(255,215,0,0.22)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 10 },
+  fullWalletText: { color: "#FFFFFF", fontSize: 13, fontWeight: "900" },
+  promoBannerMine: { minHeight: 58, marginTop: 4, marginBottom: 5, borderRadius: 18, backgroundColor: "rgba(14,20,39,0.94)", flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", zIndex: 3 },
+  promoTextWrap: { flex: 1 },
+  promoTitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "900", letterSpacing: 0.8 },
+  promoCopy: { color: "#C7CAD8", fontSize: 11, fontWeight: "700", marginTop: 2, lineHeight: 15 },
+  jackpotRibbonMine: { flexDirection: "row", gap: 6, marginBottom: 6, zIndex: 2 },
+  jackpotTileMine: { flex: 1, minHeight: 40, borderRadius: 14, borderWidth: 2, borderColor: "#FFD700", alignItems: "center", justifyContent: "center", paddingVertical: 4 },
+  jackpotTileLabel: { color: "#FFEAA0", fontSize: 8, fontWeight: "900", letterSpacing: 1.3 },
+  jackpotTileValue: { color: "#FFFFFF", fontSize: 15, fontWeight: "900", marginTop: 1 },
+  mineHeroArea: { height: 132, alignItems: "center", justifyContent: "center", marginTop: 0, zIndex: 1 },
+  mountainPeakLeft: { position: "absolute", left: -30, bottom: 0, width: 190, height: 70, backgroundColor: "rgba(255,214,102,0.35)", transform: [{ rotate: "14deg" }], borderTopLeftRadius: 120, borderTopRightRadius: 26 },
+  mountainPeakRight: { position: "absolute", right: -20, bottom: 0, width: 210, height: 80, backgroundColor: "rgba(255,167,38,0.28)", transform: [{ rotate: "-12deg" }], borderTopLeftRadius: 30, borderTopRightRadius: 140 },
+  titleCoin: { width: 252, minHeight: 104, borderRadius: 60, borderWidth: 4, borderColor: "#FFECA6", alignItems: "center", justifyContent: "center", shadowColor: "#FFD700", shadowOpacity: 0.55, shadowRadius: 18 },
+  titleCoinTop: { color: "#5A2600", fontSize: 11, fontWeight: "900", letterSpacing: 1.8 },
+  titleCoinMain: { color: "#5A2600", fontSize: 29, fontWeight: "900", letterSpacing: 1.2, textAlign: "center" },
+  titleCoinBottom: { color: "#006B73", fontSize: 11, fontWeight: "900", letterSpacing: 1.2 },
+  fullBonusBanner: { minHeight: 36, borderRadius: 999, backgroundColor: "#FFD700", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 5, borderWidth: 2, borderColor: "#FFF7C2" },
+  fullBonusText: { color: "#08080A", fontSize: 12, fontWeight: "900", letterSpacing: 1.1 },
+  ornateReelFrame: { borderRadius: 16, backgroundColor: "#031048", borderWidth: 3, borderColor: "#FFD700", paddingHorizontal: 6, paddingVertical: 7, shadowColor: "#FFD700", shadowOpacity: 0.35, shadowRadius: 16, zIndex: 5 },
+  goldRailTop: { height: 10, borderRadius: 10, backgroundColor: "#D4AF37", marginBottom: 4 },
+  goldRailBottom: { height: 10, borderRadius: 10, backgroundColor: "#D4AF37", marginTop: 4 },
+  fullSlotGrid: { backgroundColor: "#020935", borderLeftWidth: 2, borderRightWidth: 2, borderColor: "#B8860B" },
+  fullSlotGridRow: { flexDirection: "row", minHeight: 86 },
+  goldSymbolTile: { flex: 1, minHeight: 82, marginHorizontal: 2, marginVertical: 2, borderRadius: 8, borderWidth: 1.5, borderColor: "#B8860B", alignItems: "center", justifyContent: "center" },
+  goldSymbolTileWin: { borderColor: "#FFFFFF", transform: [{ scale: 1.03 }] },
+  reelMessagePlate: { minHeight: 36, marginTop: 4, borderRadius: 12, backgroundColor: "#571174", borderWidth: 2, borderColor: "#D4AF37", alignItems: "center", justifyContent: "center", paddingHorizontal: 8 },
+  reelMessageText: { color: "#FFEAA0", fontWeight: "900", textAlign: "center", fontSize: 13, letterSpacing: 0.6 },
+  fullControlsDeck: { flex: 1, justifyContent: "flex-end", paddingTop: 8 },
+  fullControlTopRow: { flexDirection: "row", borderRadius: 24, backgroundColor: "rgba(8,8,20,0.88)", borderWidth: 1, borderColor: "rgba(255,215,0,0.24)", padding: 4, marginHorizontal: 4, marginBottom: 8 },
+  fullCoinToggle: { flex: 1, minHeight: 42, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  fullCoinToggleActiveGold: { backgroundColor: "#FFD700" },
+  fullCoinToggleActiveBlue: { backgroundColor: "#00E5FF" },
+  fullCoinToggleText: { color: "#9CA3AF", fontWeight: "900", fontSize: 15 },
+  fullCoinToggleTextActive: { color: "#06070A" },
+  playLevelPanel: { minHeight: 82, borderRadius: 20, backgroundColor: "rgba(8,8,20,0.9)", borderWidth: 1, borderColor: "rgba(255,215,0,0.22)", flexDirection: "row", alignItems: "center", justifyContent: "space-around", gap: 6, paddingHorizontal: 9, marginHorizontal: 4 },
+  panelLabel: { color: "#FFD700", fontSize: 9, fontWeight: "900", letterSpacing: 1.3, textAlign: "center" },
+  panelValue: { color: "#FFFFFF", fontSize: 17, fontWeight: "900", marginTop: 3, textAlign: "center" },
+  levelButton: { width: 48, height: 48, borderRadius: 24, backgroundColor: "#14213D", borderWidth: 1, borderColor: "rgba(255,255,255,0.28)", alignItems: "center", justifyContent: "center" },
+  levelButtonText: { color: "#FFFFFF", fontSize: 32, fontWeight: "900", lineHeight: 34 },
+  playLevelCenter: { minWidth: 92, alignItems: "center" },
+  fullBetInput: { minWidth: 78, height: 38, color: "#FFFFFF", fontSize: 22, fontWeight: "900", textAlign: "center", borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.2)" },
+  winPanelMini: { minWidth: 48, alignItems: "center" },
+  spinControlRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 28, marginTop: 8, marginBottom: 4 },
+  sideSpinButton: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#101B35", borderWidth: 2, borderColor: "rgba(255,255,255,0.48)", alignItems: "center", justifyContent: "center", shadowColor: "#00BFFF", shadowOpacity: 0.6, shadowRadius: 12 },
+  giantSpinButton: { width: 104, height: 104, borderRadius: 52, alignItems: "center", justifyContent: "center", shadowColor: "#00BFFF", shadowOpacity: 0.85, shadowRadius: 18 },
+  giantSpinInner: { width: 104, height: 104, borderRadius: 52, borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  fullFooterTicker: { color: "#7CFFFA", textAlign: "center", fontSize: 12, fontWeight: "900", letterSpacing: 0.6, marginBottom: 2 },
   centerScreen: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
   loadingText: { color: "#D4AF37", fontWeight: "800", letterSpacing: 1 },
   authWrap: { flex: 1 },
