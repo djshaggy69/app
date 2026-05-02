@@ -46,6 +46,8 @@ User has a casino starter and approved building the recommended next step: a mob
 - Fixed mobile ergonomics: full-screen slot uses safe-area padding, promo close target is 46x46, bet input stays inside 390x844 viewport, and compacted cabinet/control layout avoids reel-border overlap.
 - Added first new live multiplayer game: `Fishing Royale Live`, a full-screen arcade fish shooter with shared server room, moving fish targets, GC/SC cannon bets, hit/miss resolution, catch payouts, reef pot, live crew leaderboard, and wallet/transaction updates.
 - Fixed Fishing live-room roster after testing: server now keeps joined/shooting users visible instead of truncating authoritative player state.
+- Upgraded Fishing to match the user’s table-based reference: added `/api/game/fishing/tables`, multiple visible tables, 4 seats max per table, open/full status, quick join, selected-table join, seat cards, and table lobby before gameplay.
+- Improved lobby reliability by moving `open-slots` to a high visible card so Gold Mine Royale opens reliably after returning from Fishing.
 
 ## Testing Summary
 - Self-tested backend via curl/register/login/me/daily bonus/GC spin/SC spin/transactions.
@@ -60,6 +62,7 @@ User has a casino starter and approved building the recommended next step: a mob
 - Full-screen reference-style slot testing: testing agent verified in `/app/test_reports/iteration_7.json`; follow-up self-test confirmed stable IDs and post-spin message/wallet updates.
 - Slot controls regression: testing agent verified Auto/Fast/back/banner/info/safe layout in `/app/test_reports/iteration_9.json`; backend focused tests passed 5/5.
 - Fishing Royale testing: initial iteration identified roster and entry issues in `/app/test_reports/iteration_10.json`; fixes retested successfully in `/app/test_reports/iteration_11.json` with 15/15 backend regression tests passing and mobile fish tap/back flow verified.
+- Fishing table upgrade testing: testing agent verified table lobby and 4-seat behavior in `/app/test_reports/iteration_12.json`; follow-up self-test verified Quick Join, fish shooting, two-step back navigation, and slot card reliability after fishing.
 
 ## Remaining Backlog
 ### P0

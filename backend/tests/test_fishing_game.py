@@ -51,7 +51,7 @@ def test_fishing_tables_returns_expected_schema_and_wallet(valid_base_url):
 
 
 def test_fishing_tables_sorted_open_before_full(valid_base_url):
-    target_room = "reef_table_12"
+    target_room = f"reef_table_sort_{int(time.time() * 1000)}"
     fillers = [_register(valid_base_url, f"Sort Fill {index}") for index in range(4)]
     for filler in fillers:
         joined = requests.post(

@@ -861,6 +861,17 @@ export default function Index() {
                 </LinearGradient>
               </Animated.View>
 
+              <Pressable testID="open-slots" onPress={() => setScreen("slots")} style={({ pressed }) => [styles.liveFeatureCard, styles.goldFeatureCard, pressed && styles.pressed]}>
+                <LinearGradient colors={["#5A2600", "#1F1F26"]} style={styles.liveFeatureInner}>
+                  <View style={styles.goldFeatureIcon}><MaterialCommunityIcons name="slot-machine" size={34} color="#FFD700" /></View>
+                  <View style={styles.gameTextWrap}>
+                    <Text style={styles.gameTitle}>Gold Mine Royale</Text>
+                    <Text style={styles.gameCopy}>Full-screen 5x3 slot with free-spin bonus rounds.</Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={22} color="#FFD700" />
+                </LinearGradient>
+              </Pressable>
+
               <Pressable testID="open-fishing" onPress={() => setScreen("fishing")} style={({ pressed }) => [styles.liveFeatureCard, pressed && styles.pressed]}>
                 <LinearGradient colors={["#063B61", "#041B3D"]} style={styles.liveFeatureInner}>
                   <View style={styles.liveFeatureIcon}><MaterialCommunityIcons name="fish" size={34} color="#00E5FF" /></View>
@@ -873,7 +884,7 @@ export default function Index() {
               </Pressable>
 
               <SectionTitle title="Featured Game" />
-              <Pressable testID="open-slots" onPress={() => setScreen("slots")} style={({ pressed }) => [styles.gameCard, pressed && styles.pressed]}>
+              <Pressable testID="open-slots-card" onPress={() => setScreen("slots")} style={({ pressed }) => [styles.gameCard, pressed && styles.pressed]}>
                 <View style={styles.gameIcon}>
                   <MaterialCommunityIcons name="slot-machine" size={42} color="#D4AF37" />
                 </View>
@@ -1874,8 +1885,10 @@ const styles = StyleSheet.create({
   heroButtonText: { color: "#08080A", fontWeight: "900" },
   disabledButton: { backgroundColor: "#5B5B66" },
   liveFeatureCard: { borderRadius: 22, overflow: "hidden", marginBottom: 24, borderWidth: 1, borderColor: "rgba(0,229,255,0.34)" },
+  goldFeatureCard: { borderColor: "rgba(255,215,0,0.38)", marginBottom: 12 },
   liveFeatureInner: { minHeight: 104, padding: 15, flexDirection: "row", alignItems: "center", gap: 12 },
   liveFeatureIcon: { width: 62, height: 62, borderRadius: 20, backgroundColor: "rgba(0,229,255,0.12)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(0,229,255,0.35)" },
+  goldFeatureIcon: { width: 62, height: 62, borderRadius: 20, backgroundColor: "rgba(255,215,0,0.12)", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "rgba(255,215,0,0.35)" },
   sectionTitle: { color: "#FFFFFF", fontSize: 24, fontWeight: "900", marginBottom: 14 },
   gameCard: { minHeight: 124, borderRadius: 22, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.22)", padding: 16, flexDirection: "row", alignItems: "center", gap: 14 },
   gameCardSpacing: { marginTop: 12 },
