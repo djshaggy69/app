@@ -27,22 +27,25 @@ User has a casino starter and approved building the recommended next step: a mob
 - Replaced Expo starter with mobile casino UI: onboarding auth, lobby, GC/SC wallet pills, daily bonus card, slots screen, store, activity, rules, bottom tabs.
 - Added automated backend test file `/app/backend/tests/test_casino_api.py` and auth testing notes `/app/auth_testing.md`.
 - Saved test credentials in `/app/memory/test_credentials.md`.
+- Added admin role for `flatmountaincasino@gmail.com`, admin dashboard metrics, and manual redemption approve/deny review.
+- Connected Stripe test checkout for GC packages using backend-defined package prices and `payment_transactions` records.
+- Added Sweeps Coin redemption workflow with 10 SC minimum, compliance fields, offsite age-verification confirmation, SC hold, approval, denial/refund, and request history.
+- Fixed regression issues from testing: safe pending payment-status fallback and readable validation errors.
 
 ## Testing Summary
 - Self-tested backend via curl/register/login/me/daily bonus/GC spin/SC spin/transactions.
 - TypeScript passed with `npx tsc --noEmit`.
 - Screenshot tool verified preview register, daily bonus, slot open, and spin flow.
 - Testing agent verified backend + frontend flows with 100% success in `/app/test_reports/iteration_1.json`.
+- Follow-up regression tests for admin/redemptions/payments: self-tested `17 passed` across `/app/backend/tests/test_admin_redemption_payments.py` and `/app/backend/tests/test_casino_api.py`.
 
 ## Remaining Backlog
 ### P0
-- Add formal purchase processor for GC packages if/when needed.
-- Add admin-only dashboard and roles.
 - Add location/eligibility controls for Sweeps Coins.
+- Add webhook observability/admin payment audit detail screen.
 
 ### P1
 - Add richer slot themes, paytable display, sound settings, and win celebration animations.
-- Add redemption request workflow for Sweeps Coins.
 - Add limits, cooling-off, and self-exclusion settings.
 
 ### P2
@@ -50,6 +53,6 @@ User has a casino starter and approved building the recommended next step: a mob
 - Add fraud/risk checks and operator reporting exports.
 
 ## Next Tasks
-1. Decide whether to connect real GC package purchases.
-2. Add admin dashboard and role-based access.
-3. Build redemption/compliance workflow for Sweeps Coins.
+1. Add location restrictions and eligibility rules for redemption.
+2. Add admin payment audit and player detail views.
+3. Add redemption payout method collection after compliance/legal review.

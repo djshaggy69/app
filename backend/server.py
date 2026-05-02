@@ -13,6 +13,7 @@ import random
 import bcrypt
 import jwt
 import requests
+import stripe
 from pymongo import ReturnDocument
 from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest
 
@@ -268,7 +269,7 @@ def role_for_email(email: str) -> str:
 async def current_user(request: Request) -> UserResponse:
     auth_header = request.headers.get("Authorization", "")
     bearer_token = auth_header.replace("Bearer ", "", 1).strip() if auth_header.startswith("Bearer ") else None
-    token = request.cookies.get("session_token") or bearer_token
+    token = bearer_token or request.cookies.get("session_token")
     if not token:
         raise HTTPException(status_code=401, detail="Not authenticated")
 
@@ -488,6 +489,21 @@ def stripe_client(request: Request) -> StripeCheckout:
     return StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
 
 
+def get_stripe_session_status(session_id: str):
+    if not STRIPE_API_KEY:
+        raise HTTPException(status_code=503, detail="Stripe is not configured")
+    StripeCheckout(api_key=STRIPE_API_KEY)
+    try:
+        session = stripe.checkout.Session.retrieve(session_id)
+        return {
+            "status": session.status or "unknown",
+            "payment_status": session.payment_status or "pending",
+            "metadata": dict(session.metadata or {}),
+        }
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Unable to retrieve Stripe checkout status") from exc
+
+
 def validate_origin(origin_url: str) -> str:
     cleaned = origin_url.rstrip("/")
     if not (cleaned.startswith("https://") or cleaned.startswith("http://") or cleaned.startswith("exp://")):
@@ -581,17 +597,24 @@ async def payment_status(session_id: str, request: Request, user: UserResponse =
     tx = await db.payment_transactions.find_one({"session_id": session_id, "user_id": user.user_id}, {"_id": 0})
     if not tx:
         raise HTTPException(status_code=404, detail="Payment transaction not found")
-    checkout_status = await stripe_client(request).get_checkout_status(session_id)
+    try:
+        checkout_status = get_stripe_session_status(session_id)
+    except HTTPException:
+        checkout_status = {
+            "status": tx.get("status", "initiated"),
+            "payment_status": tx.get("payment_status", "pending"),
+            "metadata": tx.get("metadata", {}),
+        }
     credited, wallet_after = await credit_paid_checkout(
         session_id,
-        checkout_status.status,
-        checkout_status.payment_status,
-        checkout_status.metadata,
+        checkout_status["status"],
+        checkout_status["payment_status"],
+        checkout_status["metadata"],
     )
     return PaymentStatusResponse(
         session_id=session_id,
-        status=checkout_status.status,
-        payment_status=checkout_status.payment_status,
+        status=checkout_status["status"],
+        payment_status=checkout_status["payment_status"],
         credited=credited,
         wallet=wallet_after,
     )
@@ -606,7 +629,7 @@ async def stripe_webhook(request: Request):
             webhook_response.session_id,
             webhook_response.event_type,
             webhook_response.payment_status or "pending",
-            webhook_response.metadata or {},
+            dict(webhook_response.metadata or {}),
         )
     return {"ok": True}
 

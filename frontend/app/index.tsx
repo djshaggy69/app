@@ -83,6 +83,18 @@ function getOriginUrl() {
   return Linking.createURL("/").replace(/\/$/, "");
 }
 
+function readableApiError(data: any) {
+  const detail = data?.detail;
+  if (!detail) return "Request failed";
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => item?.msg || item?.message || JSON.stringify(item))
+      .join(" • ");
+  }
+  return detail?.msg || detail?.message || JSON.stringify(detail);
+}
+
 export default function Index() {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -126,7 +138,7 @@ export default function Index() {
     });
     const text = await res.text();
     const data = text ? JSON.parse(text) : {};
-    if (!res.ok) throw new Error(data.detail || "Request failed");
+    if (!res.ok) throw new Error(readableApiError(data));
     return data;
   };
 
