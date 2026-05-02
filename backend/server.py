@@ -2148,6 +2148,457 @@ async def blackjack_new_round(input_data: BlackjackActionRequest, user: UserResp
 
 
 
+# ══════════════════════════════════════════════════════════════════════════════
+# AMERICAN ROULETTE
+# ══════════════════════════════════════════════════════════════════════════════
+
+ROULETTE_RED = {1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36}
+ROULETTE_BLACK = {2,4,6,8,10,11,13,15,17,20,22,24,26,28,29,31,33,35}
+ROULETTE_WHEEL = [0,28,9,26,30,11,7,20,32,17,5,22,34,15,3,24,36,13,1,"00",27,10,25,29,12,8,19,31,18,6,21,33,16,4,23,35,14,2]
+
+def roulette_color(n) -> str:
+    if n == "00" or n == 0: return "green"
+    return "red" if int(n) in ROULETTE_RED else "black"
+
+def calc_roulette_return(bets: list, winner) -> float:
+    """Returns total amount to credit back (0 for losing bets; includes original stake for wins)."""
+    color = roulette_color(winner)
+    total = 0.0
+    for b in bets:
+        btype, amt = b["bet_type"], float(b.get("amount", 0))
+        if amt <= 0: continue
+        win = False
+        if btype == "straight" and str(b.get("value")) == str(winner): win = True
+        elif btype == "red" and color == "red": win = True
+        elif btype == "black" and color == "black": win = True
+        elif btype == "odd" and winner not in [0,"00"] and int(winner) % 2 == 1: win = True
+        elif btype == "even" and winner not in [0,"00"] and int(winner) % 2 == 0: win = True
+        elif btype == "low" and winner not in [0,"00"] and 1 <= int(winner) <= 18: win = True
+        elif btype == "high" and winner not in [0,"00"] and 19 <= int(winner) <= 36: win = True
+        elif btype == "dozen1" and winner not in [0,"00"] and 1 <= int(winner) <= 12: win = True
+        elif btype == "dozen2" and winner not in [0,"00"] and 13 <= int(winner) <= 24: win = True
+        elif btype == "dozen3" and winner not in [0,"00"] and 25 <= int(winner) <= 36: win = True
+        elif btype == "col1" and winner not in [0,"00"] and int(winner) % 3 == 1: win = True
+        elif btype == "col2" and winner not in [0,"00"] and int(winner) % 3 == 2: win = True
+        elif btype == "col3" and winner not in [0,"00"] and int(winner) % 3 == 0: win = True
+        if win:
+            PAYOUTS = {"straight":36,"red":2,"black":2,"odd":2,"even":2,"low":2,"high":2,"dozen1":3,"dozen2":3,"dozen3":3,"col1":3,"col2":3,"col3":3}
+            total += amt * PAYOUTS.get(btype, 2)
+    return total
+
+class RouletteBetRequest(BaseModel):
+    room_id: str
+    bet_type: str
+    value: str | None = None
+    amount: float
+    currency: Literal["gc", "sc"] = "gc"
+
+class RouletteRoomRequest(BaseModel):
+    room_id: str
+
+class RouletteJoinRequest(BaseModel):
+    room_id: str | None = None
+
+async def ensure_roulette_tables():
+    if await db.roulette_rooms.count_documents({}) == 0:
+        await db.roulette_rooms.insert_many([
+            {"room_id": f"roulette_{i}", "name": f"Roulette Table {i}", "status": "betting",
+             "players": [], "current_number": None, "current_color": None,
+             "max_players": 6, "updated_at": now_iso()} for i in range(1, 4)
+        ])
+
+@api_router.get("/game/roulette/tables")
+async def roulette_tables(user: UserResponse = Depends(current_user)):
+    await ensure_roulette_tables()
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    tables = await db.roulette_rooms.find({}, {"_id": 0}).to_list(20)
+    return {"tables": [{"room_id": t["room_id"], "name": t["name"], "status": t["status"],
+                        "player_count": len(t.get("players", [])), "max_players": t.get("max_players", 6),
+                        "current_number": t.get("current_number"), "current_color": t.get("current_color")}
+                       for t in tables], "wallet": wallet}
+
+@api_router.post("/game/roulette/join")
+async def roulette_join(input_data: RouletteJoinRequest | None = Body(default=None), user: UserResponse = Depends(current_user)):
+    await ensure_roulette_tables()
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    rid = (input_data.room_id if input_data else None)
+    room = await db.roulette_rooms.find_one({"room_id": rid}, {"_id": 0}) if rid else None
+    if not room:
+        room = await db.roulette_rooms.find_one(
+            {"status": "betting", "$expr": {"$lt": [{"$size": "$players"}, "$max_players"]}}, {"_id": 0})
+    if not room:
+        room = await db.roulette_rooms.find_one({"status": "resolved"}, {"_id": 0})
+        if room:
+            await db.roulette_rooms.update_one({"room_id": room["room_id"]},
+                {"$set": {"status": "betting", "players": [], "current_number": None, "current_color": None}})
+            room.update({"status": "betting", "players": [], "current_number": None, "current_color": None})
+    if not room:
+        raise HTTPException(status_code=404, detail="No available tables")
+    players = room.get("players", [])
+    if user.user_id not in [p["user_id"] for p in players]:
+        if len(players) >= room.get("max_players", 6):
+            raise HTTPException(status_code=400, detail="Table is full")
+        players.append({"user_id": user.user_id, "name": user.name, "bets": [], "winnings": 0.0, "net": 0.0})
+        await db.roulette_rooms.update_one({"room_id": room["room_id"]}, {"$set": {"players": players, "updated_at": now_iso()}})
+        room["players"] = players
+    return {"room": room, "wallet": wallet}
+
+@api_router.post("/game/roulette/bet")
+async def roulette_bet(input_data: RouletteBetRequest, user: UserResponse = Depends(current_user)):
+    room = await db.roulette_rooms.find_one({"room_id": input_data.room_id}, {"_id": 0})
+    if not room: raise HTTPException(status_code=404, detail="Room not found")
+    if room["status"] != "betting": raise HTTPException(status_code=400, detail="Betting is closed")
+    min_bet = 10 if input_data.currency == "gc" else 0.10
+    if input_data.amount < min_bet:
+        raise HTTPException(status_code=400, detail=f"Minimum bet is {min_bet}")
+    wallet_field = "gold_coins" if input_data.currency == "gc" else "sweeps_coins"
+    players = room.get("players", [])
+    player = next((p for p in players if p["user_id"] == user.user_id), None)
+    if not player:
+        player = {"user_id": user.user_id, "name": user.name, "bets": [], "winnings": 0.0, "net": 0.0}
+        players.append(player)
+    existing = sum(float(b["amount"]) for b in player.get("bets", []) if b.get("currency") == input_data.currency)
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    if wallet[wallet_field] < existing + input_data.amount:
+        raise HTTPException(status_code=400, detail="Insufficient balance")
+    player["bets"].append({"bet_type": input_data.bet_type, "value": input_data.value, "amount": input_data.amount, "currency": input_data.currency})
+    await db.roulette_rooms.update_one({"room_id": room["room_id"]}, {"$set": {"players": players, "updated_at": now_iso()}})
+    room["players"] = players
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"room": room, "wallet": wallet, "message": f"Bet placed on {input_data.bet_type}"}
+
+@api_router.post("/game/roulette/clear-bets")
+async def roulette_clear_bets(input_data: RouletteRoomRequest, user: UserResponse = Depends(current_user)):
+    room = await db.roulette_rooms.find_one({"room_id": input_data.room_id}, {"_id": 0})
+    if not room or room["status"] != "betting": raise HTTPException(status_code=400, detail="Cannot clear bets now")
+    players = room.get("players", [])
+    for p in players:
+        if p["user_id"] == user.user_id: p["bets"] = []
+    await db.roulette_rooms.update_one({"room_id": room["room_id"]}, {"$set": {"players": players}})
+    room["players"] = players
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"room": room, "wallet": wallet, "message": "Bets cleared"}
+
+@api_router.post("/game/roulette/spin")
+async def roulette_spin(input_data: RouletteRoomRequest, user: UserResponse = Depends(current_user)):
+    room = await db.roulette_rooms.find_one({"room_id": input_data.room_id}, {"_id": 0})
+    if not room: raise HTTPException(status_code=404, detail="Room not found")
+    if room["status"] != "betting": raise HTTPException(status_code=400, detail="Wheel already spun")
+    winner = random.choice(list(range(0, 37)) + ["00"])
+    color = roulette_color(winner)
+    players = room.get("players", [])
+    for player in players:
+        bets = player.get("bets", [])
+        if not bets: continue
+        for currency in ["gc", "sc"]:
+            cbets = [b for b in bets if b.get("currency") == currency]
+            if not cbets: continue
+            wallet_field = "gold_coins" if currency == "gc" else "sweeps_coins"
+            staked = sum(float(b["amount"]) for b in cbets)
+            returned = calc_roulette_return(cbets, winner)
+            # Atomic deduct stake
+            res = await db.wallets.find_one_and_update(
+                {"user_id": player["user_id"], wallet_field: {"$gte": staked}},
+                {"$inc": {wallet_field: -staked}},
+                return_document=ReturnDocument.AFTER
+            )
+            if not res: continue
+            await record_transaction(player["user_id"], "roulette_bet", currency, -staked, res[wallet_field], f"Roulette stake {staked}")
+            if returned > 0:
+                res2 = await db.wallets.find_one_and_update(
+                    {"user_id": player["user_id"]}, {"$inc": {wallet_field: returned}},
+                    return_document=ReturnDocument.AFTER
+                )
+                await record_transaction(player["user_id"], "roulette_win", currency, returned, res2[wallet_field], f"Roulette win on {winner}")
+            player["winnings"] = returned
+            player["net"] = round(returned - staked, 2)
+    await db.roulette_rooms.update_one({"room_id": room["room_id"]},
+        {"$set": {"status": "resolved", "current_number": winner, "current_color": color, "players": players, "updated_at": now_iso()}})
+    room.update({"status": "resolved", "current_number": winner, "current_color": color, "players": players})
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"room": room, "wallet": wallet, "winning_number": str(winner), "winning_color": color,
+            "message": f"Ball landed on {winner}! ({color.upper()})"}
+
+@api_router.post("/game/roulette/new-round")
+async def roulette_new_round(input_data: RouletteRoomRequest, user: UserResponse = Depends(current_user)):
+    room = await db.roulette_rooms.find_one({"room_id": input_data.room_id}, {"_id": 0})
+    if not room: raise HTTPException(status_code=404, detail="Room not found")
+    players = [{"user_id": p["user_id"], "name": p["name"], "bets": [], "winnings": 0.0, "net": 0.0}
+               for p in room.get("players", [])]
+    await db.roulette_rooms.update_one({"room_id": room["room_id"]},
+        {"$set": {"status": "betting", "players": players, "current_number": None, "current_color": None, "updated_at": now_iso()}})
+    room.update({"status": "betting", "players": players, "current_number": None, "current_color": None})
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"room": room, "wallet": wallet}
+
+@api_router.get("/game/roulette/room/{room_id}")
+async def get_roulette_room(room_id: str, user: UserResponse = Depends(current_user)):
+    room = await db.roulette_rooms.find_one({"room_id": room_id}, {"_id": 0})
+    if not room: raise HTTPException(status_code=404, detail="Room not found")
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"room": room, "wallet": wallet}
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+# THREE CARD POKER
+# ══════════════════════════════════════════════════════════════════════════════
+
+CARD_RANKS_TCP = ['2','3','4','5','6','7','8','9','T','J','Q','K','A']
+CARD_SUITS_TCP = ['s','h','d','c']
+RANK_VAL_TCP = {'2':2,'3':3,'4':4,'5':5,'6':6,'7':7,'8':8,'9':9,'T':10,'J':11,'Q':12,'K':13,'A':14}
+PAIR_PLUS_PAY = {"Straight Flush":40,"Three of a Kind":30,"Straight":6,"Flush":3,"Pair":1,"High Card":0}
+ANTE_BONUS_PAY = {"Straight Flush":5,"Three of a Kind":4,"Straight":1}
+
+def tcp_generate_deck():
+    return [f"{r}{s}" for r in CARD_RANKS_TCP for s in CARD_SUITS_TCP]
+
+def tcp_evaluate(cards: list) -> tuple:
+    ranks = sorted([RANK_VAL_TCP[c[0]] for c in cards], reverse=True)
+    suits = [c[1] for c in cards]
+    is_flush = len(set(suits)) == 1
+    sr = sorted(ranks)
+    is_straight = (len(set(sr)) == 3 and sr[2] - sr[0] == 2)
+    if set(ranks) == {14, 3, 2}: is_straight = True; ranks = [3, 2, 1]
+    is_toak = ranks[0] == ranks[1] == ranks[2]
+    is_pair = len(set(ranks)) == 2
+    if is_flush and is_straight: return ("Straight Flush", 6, ranks)
+    if is_toak: return ("Three of a Kind", 5, ranks)
+    if is_straight: return ("Straight", 4, ranks)
+    if is_flush: return ("Flush", 3, ranks)
+    if is_pair: return ("Pair", 2, ranks)
+    return ("High Card", 1, ranks)
+
+def tcp_compare(h1: tuple, h2: tuple) -> int:
+    if h1[1] != h2[1]: return 1 if h1[1] > h2[1] else -1
+    for v1, v2 in zip(h1[2], h2[2]):
+        if v1 != v2: return 1 if v1 > v2 else -1
+    return 0
+
+def tcp_dealer_qualifies(hand: tuple) -> bool:
+    if hand[1] > 1: return True
+    return hand[2][0] >= 12  # Q-high or better
+
+async def tcp_resolve_room(room: dict):
+    players = room.get("players", [])
+    dealer_hand = room.get("dealer_hand", [])
+    if not dealer_hand: return room
+    dealer_eval = tcp_evaluate(dealer_hand)
+    d_qualifies = tcp_dealer_qualifies(dealer_eval)
+    room["dealer_hand_rank"] = dealer_eval[0]
+    room["dealer_qualifies"] = d_qualifies
+    for player in players:
+        if player["status"] not in ["play", "fold"]: continue
+        hand = player.get("hand", [])
+        ante = float(player.get("ante", 0))
+        pair_plus = float(player.get("pair_plus", 0))
+        play_bet = float(player.get("play_bet", 0))
+        currency = player.get("currency", "gc")
+        wallet_field = "gold_coins" if currency == "gc" else "sweeps_coins"
+        total_credit = 0.0
+        # Pair Plus (always resolved regardless of fold)
+        if pair_plus > 0:
+            p_eval = tcp_evaluate(hand) if hand else ("High Card", 1, [0,0,0])
+            pp_mult = PAIR_PLUS_PAY.get(p_eval[0], 0)
+            if pp_mult > 0:
+                total_credit += pair_plus * (pp_mult + 1)
+                player["pair_plus_result"] = f"{p_eval[0]} pays {pp_mult}:1"
+            else:
+                player["pair_plus_result"] = f"{p_eval[0]} — no Pair Plus"
+        if player["status"] == "fold":
+            player["outcome"] = "fold"
+            player["winnings"] = total_credit
+        else:
+            player_eval = tcp_evaluate(hand)
+            player["hand_rank"] = player_eval[0]
+            if not d_qualifies:
+                # Ante pays 1:1, play bet returned
+                total_credit += ante * 2 + play_bet
+                player["outcome"] = "dealer_no_qualify"
+            else:
+                result = tcp_compare(player_eval, dealer_eval)
+                if result > 0:
+                    # Player wins both
+                    ante_bonus = ANTE_BONUS_PAY.get(player_eval[0], 0)
+                    total_credit += (ante + play_bet) * 2 + ante * ante_bonus
+                    player["outcome"] = "win"
+                elif result < 0:
+                    player["outcome"] = "lose"
+                else:
+                    total_credit += ante + play_bet
+                    player["outcome"] = "push"
+        player["winnings"] = round(total_credit, 2)
+        if total_credit > 0:
+            res = await db.wallets.find_one_and_update(
+                {"user_id": player["user_id"]}, {"$inc": {wallet_field: total_credit}},
+                return_document=ReturnDocument.AFTER
+            )
+            await record_transaction(player["user_id"], "poker_win", currency, total_credit, res[wallet_field], f"3CP {player.get('outcome')}")
+    room["dealer_hand_rank"] = dealer_eval[0]
+    room["status"] = "resolved"
+    return room
+
+class PokerJoinRequest(BaseModel):
+    room_id: str | None = None
+
+class PokerBetRequest(BaseModel):
+    room_id: str
+    ante: float
+    pair_plus: float = 0.0
+    currency: Literal["gc", "sc"] = "gc"
+
+class PokerActionRequest(BaseModel):
+    room_id: str
+    action: Literal["play", "fold"]
+
+class PokerRoomRequest(BaseModel):
+    room_id: str
+
+async def ensure_poker_tables():
+    if await db.poker_rooms.count_documents({}) == 0:
+        await db.poker_rooms.insert_many([
+            {"room_id": f"poker_{i}", "name": f"Three Card Poker {i}", "status": "waiting",
+             "players": [], "dealer_hand": [], "dealer_hand_rank": None, "dealer_qualifies": None,
+             "max_players": 4, "updated_at": now_iso()} for i in range(1, 4)
+        ])
+
+@api_router.get("/game/poker/tables")
+async def poker_tables(user: UserResponse = Depends(current_user)):
+    await ensure_poker_tables()
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    tables = await db.poker_rooms.find({}, {"_id": 0}).to_list(20)
+    return {"tables": [{"room_id": t["room_id"], "name": t["name"], "status": t["status"],
+                        "player_count": len(t.get("players", [])), "max_players": t.get("max_players", 4),
+                        "dealer_hand_rank": t.get("dealer_hand_rank")} for t in tables], "wallet": wallet}
+
+@api_router.post("/game/poker/join")
+async def poker_join(input_data: PokerJoinRequest | None = Body(default=None), user: UserResponse = Depends(current_user)):
+    await ensure_poker_tables()
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    rid = (input_data.room_id if input_data else None)
+    room = await db.poker_rooms.find_one({"room_id": rid}, {"_id": 0}) if rid else None
+    if not room:
+        room = await db.poker_rooms.find_one(
+            {"status": "waiting", "$expr": {"$lt": [{"$size": "$players"}, "$max_players"]}}, {"_id": 0})
+    if not room:
+        room = await db.poker_rooms.find_one({"status": "resolved"}, {"_id": 0})
+        if room:
+            await db.poker_rooms.update_one({"room_id": room["room_id"]},
+                {"$set": {"status": "waiting", "players": [], "dealer_hand": [], "dealer_hand_rank": None, "dealer_qualifies": None}})
+            room.update({"status": "waiting", "players": [], "dealer_hand": [], "dealer_hand_rank": None})
+    if not room: raise HTTPException(status_code=404, detail="No available tables")
+    players = room.get("players", [])
+    if user.user_id not in [p["user_id"] for p in players]:
+        if len(players) >= room.get("max_players", 4): raise HTTPException(status_code=400, detail="Table is full")
+        players.append({"user_id": user.user_id, "name": user.name, "ante": 0.0, "pair_plus": 0.0,
+                        "play_bet": 0.0, "currency": "gc", "hand": [], "status": "waiting",
+                        "hand_rank": None, "outcome": None, "winnings": 0.0, "pair_plus_result": None})
+        await db.poker_rooms.update_one({"room_id": room["room_id"]}, {"$set": {"players": players, "updated_at": now_iso()}})
+        room["players"] = players
+    return {"room": room, "wallet": wallet}
+
+@api_router.post("/game/poker/bet")
+async def poker_bet(input_data: PokerBetRequest, user: UserResponse = Depends(current_user)):
+    room = await db.poker_rooms.find_one({"room_id": input_data.room_id}, {"_id": 0})
+    if not room: raise HTTPException(status_code=404, detail="Room not found")
+    if room["status"] not in ["waiting"]: raise HTTPException(status_code=400, detail="Cannot bet now")
+    min_ante = 10 if input_data.currency == "gc" else 0.10
+    if input_data.ante < min_ante: raise HTTPException(status_code=400, detail=f"Minimum ante is {min_ante}")
+    wallet_field = "gold_coins" if input_data.currency == "gc" else "sweeps_coins"
+    total_cost = input_data.ante + max(0.0, input_data.pair_plus)
+    updated_wallet = await db.wallets.find_one_and_update(
+        {"user_id": user.user_id, wallet_field: {"$gte": total_cost}},
+        {"$inc": {wallet_field: -total_cost}}, return_document=ReturnDocument.AFTER
+    )
+    if not updated_wallet: raise HTTPException(status_code=400, detail="Insufficient balance")
+    await record_transaction(user.user_id, "poker_bet", input_data.currency, -total_cost, updated_wallet[wallet_field], f"3CP ante {input_data.ante} pp {input_data.pair_plus}")
+    players = room.get("players", [])
+    player = next((p for p in players if p["user_id"] == user.user_id), None)
+    if not player:
+        player = {"user_id": user.user_id, "name": user.name, "ante": 0.0, "pair_plus": 0.0, "play_bet": 0.0, "currency": "gc", "hand": [], "status": "waiting", "hand_rank": None, "outcome": None, "winnings": 0.0, "pair_plus_result": None}
+        players.append(player)
+    player.update({"ante": input_data.ante, "pair_plus": input_data.pair_plus, "currency": input_data.currency, "status": "bet", "hand": [], "outcome": None, "winnings": 0.0, "pair_plus_result": None, "play_bet": 0.0})
+    await db.poker_rooms.update_one({"room_id": room["room_id"]}, {"$set": {"players": players, "updated_at": now_iso()}})
+    room["players"] = players
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"room": room, "wallet": wallet, "message": f"Ante {input_data.ante} placed"}
+
+@api_router.post("/game/poker/deal")
+async def poker_deal(input_data: PokerRoomRequest, user: UserResponse = Depends(current_user)):
+    room = await db.poker_rooms.find_one({"room_id": input_data.room_id}, {"_id": 0})
+    if not room: raise HTTPException(status_code=404, detail="Room not found")
+    if room["status"] != "waiting": raise HTTPException(status_code=400, detail="Cannot deal now")
+    players = room.get("players", [])
+    bet_players = [p for p in players if p.get("status") == "bet"]
+    if not bet_players: raise HTTPException(status_code=400, detail="No players have bet yet")
+    deck = tcp_generate_deck()
+    random.shuffle(deck)
+    idx = 0
+    for p in bet_players:
+        p["hand"] = deck[idx:idx+3]; idx += 3
+        p["status"] = "dealt"
+    dealer_hand = deck[idx:idx+3]
+    await db.poker_rooms.update_one({"room_id": room["room_id"]},
+        {"$set": {"status": "dealt", "players": players, "dealer_hand": dealer_hand, "dealer_hand_rank": None, "dealer_qualifies": None, "updated_at": now_iso()}})
+    room.update({"status": "dealt", "players": players, "dealer_hand": dealer_hand})
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"room": room, "wallet": wallet, "message": "Cards dealt! Play or Fold?"}
+
+@api_router.post("/game/poker/action")
+async def poker_action(input_data: PokerActionRequest, user: UserResponse = Depends(current_user)):
+    room = await db.poker_rooms.find_one({"room_id": input_data.room_id}, {"_id": 0})
+    if not room: raise HTTPException(status_code=404, detail="Room not found")
+    if room["status"] != "dealt": raise HTTPException(status_code=400, detail="Not in dealt phase")
+    players = room.get("players", [])
+    player = next((p for p in players if p["user_id"] == user.user_id), None)
+    if not player or player.get("status") != "dealt": raise HTTPException(status_code=400, detail="Action not allowed")
+    if input_data.action == "play":
+        # Deduct play bet (= ante amount)
+        play_amt = float(player["ante"])
+        wallet_field = "gold_coins" if player["currency"] == "gc" else "sweeps_coins"
+        res = await db.wallets.find_one_and_update(
+            {"user_id": user.user_id, wallet_field: {"$gte": play_amt}},
+            {"$inc": {wallet_field: -play_amt}}, return_document=ReturnDocument.AFTER
+        )
+        if not res: raise HTTPException(status_code=400, detail="Insufficient balance for play bet")
+        await record_transaction(user.user_id, "poker_play_bet", player["currency"], -play_amt, res[wallet_field], "3CP play bet")
+        player["play_bet"] = play_amt
+    player["status"] = input_data.action  # "play" or "fold"
+    # Check if all dealt players have acted
+    all_acted = all(p.get("status") in ["play", "fold"] for p in players if p.get("status") in ["dealt", "play", "fold"])
+    if all_acted and any(p.get("status") in ["play", "fold"] for p in players):
+        room["players"] = players
+        room = await tcp_resolve_room(room)
+        await db.poker_rooms.update_one({"room_id": room["room_id"]},
+            {"$set": {"status": room["status"], "players": room["players"], "dealer_hand_rank": room.get("dealer_hand_rank"),
+                      "dealer_qualifies": room.get("dealer_qualifies"), "updated_at": now_iso()}})
+    else:
+        await db.poker_rooms.update_one({"room_id": room["room_id"]}, {"$set": {"players": players, "updated_at": now_iso()}})
+        room["players"] = players
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"room": room, "wallet": wallet, "message": f"{input_data.action.capitalize()} action recorded"}
+
+@api_router.get("/game/poker/room/{room_id}")
+async def get_poker_room(room_id: str, user: UserResponse = Depends(current_user)):
+    room = await db.poker_rooms.find_one({"room_id": room_id}, {"_id": 0})
+    if not room: raise HTTPException(status_code=404, detail="Room not found")
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"room": room, "wallet": wallet}
+
+@api_router.post("/game/poker/new-round")
+async def poker_new_round(input_data: PokerRoomRequest, user: UserResponse = Depends(current_user)):
+    room = await db.poker_rooms.find_one({"room_id": input_data.room_id}, {"_id": 0})
+    if not room: raise HTTPException(status_code=404, detail="Room not found")
+    players = [{"user_id": p["user_id"], "name": p["name"], "ante": 0.0, "pair_plus": 0.0, "play_bet": 0.0,
+                "currency": p.get("currency","gc"), "hand": [], "status": "waiting", "hand_rank": None,
+                "outcome": None, "winnings": 0.0, "pair_plus_result": None}
+               for p in room.get("players", [])]
+    await db.poker_rooms.update_one({"room_id": room["room_id"]},
+        {"$set": {"status": "waiting", "players": players, "dealer_hand": [], "dealer_hand_rank": None, "dealer_qualifies": None, "updated_at": now_iso()}})
+    room.update({"status": "waiting", "players": players, "dealer_hand": [], "dealer_hand_rank": None, "dealer_qualifies": None})
+    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+    return {"room": room, "wallet": wallet}
+
+
 app.include_router(api_router)
 
 app.add_middleware(
