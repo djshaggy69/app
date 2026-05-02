@@ -4,7 +4,7 @@ import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
 import { LinearGradient } from "expo-linear-gradient";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Animated,
@@ -22,8 +22,9 @@ import {
 } from "react-native";
 
 type Wallet = { user_id: string; gold_coins: number; sweeps_coins: number; updated_at: string };
-type User = { user_id: string; email: string; name: string; picture?: string | null; provider: string; created_at: string };
+type User = { user_id: string; email: string; name: string; picture?: string | null; provider: string; role: "player" | "admin"; created_at: string };
 type AuthPayload = { token: string; user: User; wallet: Wallet };
+type AppScreen = "lobby" | "slots" | "store" | "redeem" | "activity" | "rules" | "admin";
 type Transaction = {
   transaction_id: string;
   type: string;
@@ -32,6 +33,29 @@ type Transaction = {
   balance_after: number;
   note: string;
   created_at: string;
+};
+type CoinPackage = { id: string; name: string; gold_coins: number; bonus_sweeps_coins: number; amount_usd: number; price_label: string };
+type Redemption = {
+  redemption_id: string;
+  user_id: string;
+  email: string;
+  amount_sc: number;
+  status: "pending" | "approved" | "denied";
+  legal_name: string;
+  address: string;
+  phone: string;
+  date_of_birth: string;
+  review_note?: string | null;
+  created_at: string;
+};
+type AdminSummary = {
+  users: number;
+  pending_redemptions: number;
+  approved_redemptions: number;
+  successful_purchases: number;
+  purchase_revenue_usd: number;
+  total_gold_coins: number;
+  total_sweeps_coins: number;
 };
 
 const extra = Constants.expoConfig?.extra as { EXPO_PUBLIC_BACKEND_URL?: string } | undefined;
@@ -48,13 +72,24 @@ function getGoogleSessionId() {
   return params.get("session_id");
 }
 
+function getCheckoutSessionId() {
+  if (Platform.OS !== "web" || typeof window === "undefined") return null;
+  const params = new URLSearchParams(window.location.search || "");
+  return params.get("session_id");
+}
+
+function getOriginUrl() {
+  if (Platform.OS === "web" && typeof window !== "undefined") return window.location.origin;
+  return Linking.createURL("/").replace(/\/$/, "");
+}
+
 export default function Index() {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [wallet, setWallet] = useState<Wallet | null>(null);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [loading, setLoading] = useState(true);
-  const [screen, setScreen] = useState<"lobby" | "slots" | "store" | "activity" | "rules">("lobby");
+  const [screen, setScreen] = useState<AppScreen>("lobby");
   const [authMode, setAuthMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("Royal Player");
   const [email, setEmail] = useState("player@example.com");
@@ -66,6 +101,17 @@ export default function Index() {
   const [bet, setBet] = useState("100");
   const [reels, setReels] = useState(INITIAL_REELS);
   const [spinning, setSpinning] = useState(false);
+  const [packages, setPackages] = useState<CoinPackage[]>([]);
+  const [redemptions, setRedemptions] = useState<Redemption[]>([]);
+  const [adminSummary, setAdminSummary] = useState<AdminSummary | null>(null);
+  const [adminRedemptions, setAdminRedemptions] = useState<Redemption[]>([]);
+  const [redeemAmount, setRedeemAmount] = useState("10");
+  const [legalName, setLegalName] = useState("Royal Player");
+  const [address, setAddress] = useState("123 Casino Way, Las Vegas, NV");
+  const [phone, setPhone] = useState("5551234567");
+  const [dob, setDob] = useState("1990-01-01");
+  const [eligibilityConfirmed, setEligibilityConfirmed] = useState(true);
+  const [offsiteAgeConfirmed, setOffsiteAgeConfirmed] = useState(true);
   const pulse = useRef(new Animated.Value(1)).current;
 
   const currentBalance = currency === "gc" ? wallet?.gold_coins ?? 0 : wallet?.sweeps_coins ?? 0;
@@ -101,6 +147,61 @@ export default function Index() {
     }
   };
 
+  const loadPackages = async () => {
+    try {
+      const data = await apiFetch("/store/packages", {}, token);
+      setPackages(data.packages || []);
+    } catch {
+      setPackages([]);
+    }
+  };
+
+  const loadRedemptions = async () => {
+    if (!token) return;
+    try {
+      const data = await apiFetch("/redemptions");
+      setRedemptions(data);
+    } catch {
+      setRedemptions([]);
+    }
+  };
+
+  const loadAdmin = async () => {
+    if (!token || user?.role !== "admin") return;
+    try {
+      const [summary, redemptionList] = await Promise.all([
+        apiFetch("/admin/summary"),
+        apiFetch("/admin/redemptions"),
+      ]);
+      setAdminSummary(summary);
+      setAdminRedemptions(redemptionList);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Admin data failed to load.");
+    }
+  };
+
+  const confirmPayment = async (sessionId: string, authToken = token) => {
+    if (!authToken) return;
+    setMessage("Checking Stripe payment status...");
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      try {
+        const data = await apiFetch(`/payments/status/${sessionId}`, {}, authToken);
+        setWallet(data.wallet);
+        if (data.payment_status === "paid") {
+          setMessage("Payment successful. Coins added to your wallet.");
+          await loadTransactions(authToken);
+          if (typeof window !== "undefined") window.history.replaceState({}, "", window.location.pathname);
+          return;
+        }
+        setMessage("Payment is still processing...");
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Payment status check failed.");
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+    }
+  };
+
   useEffect(() => {
     const boot = async () => {
       const sessionId = getGoogleSessionId();
@@ -133,6 +234,9 @@ export default function Index() {
         setUser(data.user);
         setWallet(data.wallet);
         await loadTransactions(savedToken);
+        await loadPackages();
+        const checkoutSessionId = getCheckoutSessionId();
+        if (checkoutSessionId) await confirmPayment(checkoutSessionId, savedToken);
       } catch {
         await AsyncStorage.removeItem(TOKEN_KEY);
       } finally {
@@ -141,6 +245,15 @@ export default function Index() {
     };
     boot();
   }, []);
+
+  useEffect(() => {
+    if (token) loadPackages();
+  }, [token]);
+
+  useEffect(() => {
+    if (screen === "redeem") loadRedemptions();
+    if (screen === "admin") loadAdmin();
+  }, [screen, token, user?.role]);
 
   useEffect(() => {
     Animated.loop(
@@ -159,7 +272,9 @@ export default function Index() {
       const payload = authMode === "login" ? { email, password } : { name, email, password, age_confirmed: ageConfirmed };
       const data = await apiFetch(endpoint, { method: "POST", body: JSON.stringify(payload) }, null);
       await applyAuth(data);
+      setLegalName(data.user.name);
       await loadTransactions(data.token);
+      await loadPackages();
       setMessage(authMode === "login" ? "Welcome back to the casino floor." : "Account created with starter coins.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Authentication failed.");
@@ -231,14 +346,67 @@ export default function Index() {
     }
   };
 
-  const packages = useMemo(
-    () => [
-      { id: "starter", name: "Starter Stack", gc: "25,000", sc: "1.00", label: "ENTRY" },
-      { id: "gold", name: "Gold Reserve", gc: "150,000", sc: "5.00", label: "POPULAR" },
-      { id: "royal", name: "Royal Vault", gc: "500,000", sc: "20.00", label: "VIP" },
-    ],
-    []
-  );
+  const buyPackage = async (packageId: string) => {
+    setBusy(true);
+    try {
+      const data = await apiFetch("/payments/checkout-session", {
+        method: "POST",
+        body: JSON.stringify({ package_id: packageId, origin_url: getOriginUrl() }),
+      });
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.location.href = data.checkout_url;
+      } else {
+        await Linking.openURL(data.checkout_url);
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Checkout could not start.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitRedemption = async () => {
+    setBusy(true);
+    try {
+      const data = await apiFetch("/redemptions", {
+        method: "POST",
+        body: JSON.stringify({
+          amount_sc: Number(redeemAmount),
+          legal_name: legalName,
+          address,
+          phone,
+          date_of_birth: dob,
+          eligibility_confirmed: eligibilityConfirmed,
+          offsite_age_verification_confirmed: offsiteAgeConfirmed,
+        }),
+      });
+      setMessage(`Redemption ${data.redemption_id} submitted for admin review.`);
+      const walletData = await apiFetch("/wallet");
+      setWallet(walletData);
+      await loadRedemptions();
+      await loadTransactions();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Redemption request failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const decideRedemption = async (redemptionId: string, decision: "approve" | "deny") => {
+    setBusy(true);
+    try {
+      await apiFetch(`/admin/redemptions/${redemptionId}/${decision}`, {
+        method: "POST",
+        body: JSON.stringify({ note: decision === "approve" ? "Approved by admin" : "Denied by admin" }),
+      });
+      setMessage(decision === "approve" ? "Redemption approved." : "Redemption denied and refunded.");
+      await loadAdmin();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Admin decision failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -395,19 +563,56 @@ export default function Index() {
           {screen === "store" && (
             <View>
               <SectionTitle title="Coin Store" />
-              <Text style={styles.storeNote}>Gold Coin packages can include promotional Sweeps Coins bonuses. Purchase processing can be connected next.</Text>
+              <Text style={styles.storeNote}>Stripe test checkout is connected. Gold Coin packages can include promotional Sweeps Coins bonuses.</Text>
               {packages.map((pkg) => (
                 <View key={pkg.id} style={styles.packageCard}>
                   <View>
-                    <Text style={styles.packageLabel}>{pkg.label}</Text>
+                    <Text style={styles.packageLabel}>{pkg.price_label}</Text>
                     <Text style={styles.packageName}>{pkg.name}</Text>
-                    <Text style={styles.packageCopy}>{pkg.gc} GC + {pkg.sc} bonus SC</Text>
+                    <Text style={styles.packageCopy}>{pkg.gold_coins.toLocaleString()} GC + {pkg.bonus_sweeps_coins.toFixed(2)} bonus SC</Text>
                   </View>
-                  <View style={styles.packageBadge}>
-                    <Text style={styles.packageBadgeText}>VIEW</Text>
-                  </View>
+                  <Pressable testID={`buy-${pkg.id}`} disabled={busy} onPress={() => buyPackage(pkg.id)} style={({ pressed }) => [styles.packageBadge, pressed && styles.pressed]}>
+                    <Text style={styles.packageBadgeText}>${pkg.amount_usd.toFixed(2)}</Text>
+                  </Pressable>
                 </View>
               ))}
+              <Text style={styles.statusText}>{message}</Text>
+            </View>
+          )}
+
+          {screen === "redeem" && (
+            <View>
+              <SectionTitle title="Sweeps Redemption" />
+              <Text style={styles.storeNote}>Minimum redemption is 10 SC. Requests place SC on hold until manual admin approval or denial.</Text>
+              <View style={styles.ruleCard}>
+                <CasinoInput label="Amount SC" value={redeemAmount} onChangeText={setRedeemAmount} keyboardType="default" />
+                <CasinoInput label="Legal Name" value={legalName} onChangeText={setLegalName} />
+                <CasinoInput label="Address" value={address} onChangeText={setAddress} />
+                <CasinoInput label="Phone" value={phone} onChangeText={setPhone} />
+                <CasinoInput label="Date of Birth" value={dob} onChangeText={setDob} />
+                <Pressable testID="eligibility-check" onPress={() => setEligibilityConfirmed((v) => !v)} style={styles.ageRow}>
+                  <Ionicons name={eligibilityConfirmed ? "checkbox" : "square-outline"} size={22} color="#D4AF37" />
+                  <Text style={styles.ageText}>I confirm eligibility and accurate redemption details.</Text>
+                </Pressable>
+                <Pressable testID="offsite-age-check" onPress={() => setOffsiteAgeConfirmed((v) => !v)} style={styles.ageRow}>
+                  <Ionicons name={offsiteAgeConfirmed ? "checkbox" : "square-outline"} size={22} color="#D4AF37" />
+                  <Text style={styles.ageText}>I understand age verification is handled offsite.</Text>
+                </Pressable>
+                <Pressable testID="submit-redemption" disabled={busy} onPress={submitRedemption} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, busy && styles.disabled]}>
+                  <Text style={styles.primaryButtonText}>{busy ? "Submitting..." : "Submit Redemption"}</Text>
+                </Pressable>
+              </View>
+              <SectionTitle title="My Requests" />
+              {redemptions.length === 0 ? <Text style={styles.storeNote}>No redemption requests yet.</Text> : redemptions.map((item) => (
+                <View key={item.redemption_id} style={styles.transactionRow}>
+                  <View>
+                    <Text style={styles.transactionTitle}>{item.amount_sc.toFixed(2)} SC • {item.status}</Text>
+                    <Text style={styles.transactionMeta}>{item.legal_name}</Text>
+                  </View>
+                  <Text style={styles.transactionAmount}>{item.status.toUpperCase()}</Text>
+                </View>
+              ))}
+              <Text style={styles.statusText}>{message}</Text>
             </View>
           )}
 
@@ -435,14 +640,49 @@ export default function Index() {
               <RuleItem title="Audit trail" body="Wallet changes are recorded in your activity history." />
             </View>
           )}
+
+          {screen === "admin" && user.role === "admin" && (
+            <View>
+              <SectionTitle title="Admin Dashboard" />
+              {adminSummary && (
+                <View style={styles.adminGrid}>
+                  <AdminMetric label="Users" value={String(adminSummary.users)} />
+                  <AdminMetric label="Pending" value={String(adminSummary.pending_redemptions)} />
+                  <AdminMetric label="Purchases" value={String(adminSummary.successful_purchases)} />
+                  <AdminMetric label="Revenue" value={`$${adminSummary.purchase_revenue_usd.toFixed(2)}`} />
+                </View>
+              )}
+              <SectionTitle title="Redemption Review" />
+              {adminRedemptions.length === 0 ? <Text style={styles.storeNote}>No redemption requests yet.</Text> : adminRedemptions.map((item) => (
+                <View key={item.redemption_id} style={styles.adminCard}>
+                  <Text style={styles.packageLabel}>{item.status.toUpperCase()}</Text>
+                  <Text style={styles.packageName}>{item.amount_sc.toFixed(2)} SC — {item.legal_name}</Text>
+                  <Text style={styles.packageCopy}>{item.email}</Text>
+                  <Text style={styles.packageCopy}>{item.address} • {item.phone} • DOB {item.date_of_birth}</Text>
+                  {item.status === "pending" && (
+                    <View style={styles.adminActions}>
+                      <Pressable testID={`approve-${item.redemption_id}`} disabled={busy} onPress={() => decideRedemption(item.redemption_id, "approve")} style={styles.approveButton}>
+                        <Text style={styles.adminActionText}>Approve</Text>
+                      </Pressable>
+                      <Pressable testID={`deny-${item.redemption_id}`} disabled={busy} onPress={() => decideRedemption(item.redemption_id, "deny")} style={styles.denyButton}>
+                        <Text style={styles.adminActionText}>Deny</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </View>
+              ))}
+              <Text style={styles.statusText}>{message}</Text>
+            </View>
+          )}
         </ScrollView>
 
         <View style={styles.tabs}>
           <Tab id="lobby" active={screen} icon="home" label="Lobby" onPress={setScreen} />
           <Tab id="slots" active={screen} icon="sparkles" label="Slots" onPress={setScreen} />
           <Tab id="store" active={screen} icon="wallet" label="Store" onPress={setScreen} />
+          <Tab id="redeem" active={screen} icon="cash" label="Redeem" onPress={setScreen} />
           <Tab id="activity" active={screen} icon="receipt" label="Activity" onPress={setScreen} />
-          <Tab id="rules" active={screen} icon="shield-checkmark" label="Rules" onPress={setScreen} />
+          {user.role === "admin" ? <Tab id="admin" active={screen} icon="speedometer" label="Admin" onPress={setScreen} /> : <Tab id="rules" active={screen} icon="shield-checkmark" label="Rules" onPress={setScreen} />}
         </View>
       </LinearGradient>
     </SafeAreaView>
@@ -492,7 +732,16 @@ function RuleItem({ title, body }: { title: string; body: string }) {
   );
 }
 
-function Tab({ id, active, icon, label, onPress }: { id: "lobby" | "slots" | "store" | "activity" | "rules"; active: string; icon: keyof typeof Ionicons.glyphMap; label: string; onPress: (id: "lobby" | "slots" | "store" | "activity" | "rules") => void }) {
+function AdminMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.adminMetric}>
+      <Text style={styles.walletLabel}>{label}</Text>
+      <Text style={styles.adminMetricValue}>{value}</Text>
+    </View>
+  );
+}
+
+function Tab({ id, active, icon, label, onPress }: { id: AppScreen; active: string; icon: keyof typeof Ionicons.glyphMap; label: string; onPress: (id: AppScreen) => void }) {
   const selected = active === id;
   return (
     <Pressable testID={`tab-${id}`} onPress={() => onPress(id)} style={styles.tabButton}>
@@ -588,6 +837,14 @@ const styles = StyleSheet.create({
   ruleCard: { borderRadius: 18, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.18)", padding: 16, marginBottom: 12 },
   ruleTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" },
   ruleBody: { color: "#A1A1AA", lineHeight: 22, marginTop: 8 },
+  adminGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 18 },
+  adminMetric: { width: "48%", minHeight: 78, borderRadius: 18, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.2)", padding: 14, justifyContent: "center" },
+  adminMetricValue: { color: "#D4AF37", fontSize: 22, fontWeight: "900", marginTop: 6 },
+  adminCard: { borderRadius: 20, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.22)", padding: 16, marginBottom: 12 },
+  adminActions: { flexDirection: "row", gap: 10, marginTop: 14 },
+  approveButton: { flex: 1, minHeight: 46, borderRadius: 999, backgroundColor: "#10B981", alignItems: "center", justifyContent: "center" },
+  denyButton: { flex: 1, minHeight: 46, borderRadius: 999, backgroundColor: "#8B0000", alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: "#D4AF37" },
+  adminActionText: { color: "#FFFFFF", fontWeight: "900" },
   tabs: { position: "absolute", left: 12, right: 12, bottom: 12, minHeight: 72, borderRadius: 28, backgroundColor: "rgba(20,20,25,0.96)", borderWidth: 1, borderColor: "rgba(212,175,55,0.2)", flexDirection: "row", justifyContent: "space-around", alignItems: "center", paddingHorizontal: 6 },
   tabButton: { minWidth: 58, minHeight: 58, alignItems: "center", justifyContent: "center", gap: 4 },
   tabText: { color: "#777783", fontSize: 11, fontWeight: "800" },

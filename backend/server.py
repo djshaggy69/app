@@ -14,6 +14,7 @@ import bcrypt
 import jwt
 import requests
 from pymongo import ReturnDocument
+from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest
 
 
 ROOT_DIR = Path(__file__).parent
@@ -32,12 +33,16 @@ if not JWT_SECRET:
     raise RuntimeError("JWT_SECRET must be configured")
 JWT_ALGORITHM = "HS256"
 SESSION_DAYS = 7
+FIRST_ADMIN_EMAIL = os.environ.get("FIRST_ADMIN_EMAIL", "flatmountaincasino@gmail.com").lower()
+STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY")
+MIN_REDEMPTION_SC = 10.0
 
 COIN_PACKAGES = [
-    {"id": "starter", "name": "Starter Stack", "gold_coins": 25000, "bonus_sweeps_coins": 1.0, "price_label": "Entry"},
-    {"id": "gold", "name": "Gold Reserve", "gold_coins": 150000, "bonus_sweeps_coins": 5.0, "price_label": "Popular"},
-    {"id": "royal", "name": "Royal Vault", "gold_coins": 500000, "bonus_sweeps_coins": 20.0, "price_label": "VIP"},
+    {"id": "starter", "name": "Starter Stack", "gold_coins": 25000, "bonus_sweeps_coins": 1.0, "amount_usd": 4.99, "price_label": "Entry"},
+    {"id": "gold", "name": "Gold Reserve", "gold_coins": 150000, "bonus_sweeps_coins": 5.0, "amount_usd": 14.99, "price_label": "Popular"},
+    {"id": "royal", "name": "Royal Vault", "gold_coins": 500000, "bonus_sweeps_coins": 20.0, "amount_usd": 49.99, "price_label": "VIP"},
 ]
+PACKAGE_BY_ID = {package["id"]: package for package in COIN_PACKAGES}
 
 SLOT_SYMBOLS = ["7", "BAR", "CROWN", "GEM", "CHERRY", "BELL"]
 
@@ -65,6 +70,7 @@ class UserResponse(BaseModel):
     name: str
     picture: str | None = None
     provider: str = "local"
+    role: Literal["player", "admin"] = "player"
     created_at: str
 
 
@@ -119,6 +125,66 @@ class MeResponse(BaseModel):
     wallet: WalletResponse
 
 
+class CheckoutRequest(BaseModel):
+    package_id: str
+    origin_url: str = Field(min_length=8)
+
+
+class CheckoutResponse(BaseModel):
+    checkout_url: str
+    session_id: str
+
+
+class PaymentStatusResponse(BaseModel):
+    session_id: str
+    status: str
+    payment_status: str
+    credited: bool
+    wallet: WalletResponse
+
+
+class RedemptionRequest(BaseModel):
+    amount_sc: float = Field(ge=MIN_REDEMPTION_SC)
+    legal_name: str = Field(min_length=2, max_length=120)
+    address: str = Field(min_length=8, max_length=300)
+    phone: str = Field(min_length=7, max_length=40)
+    date_of_birth: str = Field(min_length=8, max_length=20)
+    eligibility_confirmed: bool
+    offsite_age_verification_confirmed: bool
+
+
+class RedemptionDecisionRequest(BaseModel):
+    note: str = Field(default="", max_length=300)
+
+
+class RedemptionResponse(BaseModel):
+    redemption_id: str
+    user_id: str
+    email: str
+    amount_sc: float
+    status: Literal["pending", "approved", "denied"]
+    legal_name: str
+    address: str
+    phone: str
+    date_of_birth: str
+    eligibility_confirmed: bool
+    offsite_age_verification_confirmed: bool
+    review_note: str | None = None
+    reviewed_by: str | None = None
+    created_at: str
+    reviewed_at: str | None = None
+
+
+class AdminSummaryResponse(BaseModel):
+    users: int
+    pending_redemptions: int
+    approved_redemptions: int
+    successful_purchases: int
+    purchase_revenue_usd: float
+    total_gold_coins: float
+    total_sweeps_coins: float
+
+
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -137,6 +203,7 @@ def verify_password(password: str, password_hash: str) -> bool:
 def create_jwt(user_id: str) -> str:
     payload = {
         "sub": user_id,
+        "jti": uuid.uuid4().hex,
         "exp": datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS),
         "iat": datetime.now(timezone.utc),
     }
@@ -194,6 +261,10 @@ async def record_transaction(user_id: str, tx_type: str, currency: str, amount: 
     })
 
 
+def role_for_email(email: str) -> str:
+    return "admin" if email.lower() == FIRST_ADMIN_EMAIL else "player"
+
+
 async def current_user(request: Request) -> UserResponse:
     auth_header = request.headers.get("Authorization", "")
     bearer_token = auth_header.replace("Bearer ", "", 1).strip() if auth_header.startswith("Bearer ") else None
@@ -222,7 +293,17 @@ async def current_user(request: Request) -> UserResponse:
     user = await db.users.find_one({"user_id": user_id}, {"_id": 0, "password_hash": 0})
     if not user:
         raise HTTPException(status_code=401, detail="User not found")
+    expected_role = role_for_email(user["email"])
+    if user.get("role") != expected_role:
+        await db.users.update_one({"user_id": user_id}, {"$set": {"role": expected_role}})
+        user["role"] = expected_role
     return UserResponse(**user)
+
+
+async def require_admin(user: UserResponse = Depends(current_user)) -> UserResponse:
+    if user.role != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    return user
 
 
 async def find_user_by_email(email: str):
@@ -236,6 +317,7 @@ async def create_user(email: str, name: str, provider: str, password_hash: str |
         "name": name.strip(),
         "picture": picture,
         "provider": provider,
+        "role": role_for_email(email),
         "created_at": now_iso(),
     }
     if password_hash:
@@ -256,6 +338,10 @@ async def startup_indexes():
     await db.users.create_index("user_id", unique=True)
     await db.user_sessions.create_index("session_token", unique=True)
     await db.wallets.create_index("user_id", unique=True)
+    await db.payment_transactions.create_index("session_id", unique=True)
+    await db.redemptions.create_index("redemption_id", unique=True)
+    await db.redemptions.create_index("status")
+    await db.users.update_many({"email": FIRST_ADMIN_EMAIL}, {"$set": {"role": "admin"}})
 
 
 @api_router.get("/")
@@ -288,6 +374,10 @@ async def login(input_data: LoginRequest, response: Response):
         raise HTTPException(status_code=401, detail="Invalid email or password")
     if not verify_password(input_data.password, user_doc["password_hash"]):
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    expected_role = role_for_email(user_doc["email"])
+    if user_doc.get("role") != expected_role:
+        await db.users.update_one({"user_id": user_doc["user_id"]}, {"$set": {"role": expected_role}})
+        user_doc["role"] = expected_role
     user = UserResponse(**{k: v for k, v in user_doc.items() if k != "password_hash"})
     token = await create_session(user.user_id)
     set_session_cookie(response, token)
@@ -309,9 +399,10 @@ async def google_session(input_data: GoogleSessionRequest, response: Response):
 
     existing = await find_user_by_email(oauth_user["email"])
     if existing:
+        expected_role = role_for_email(oauth_user["email"])
         await db.users.update_one(
             {"user_id": existing["user_id"]},
-            {"$set": {"name": oauth_user.get("name") or existing.get("name"), "picture": oauth_user.get("picture"), "provider": "google"}},
+            {"$set": {"name": oauth_user.get("name") or existing.get("name"), "picture": oauth_user.get("picture"), "provider": "google", "role": expected_role}},
         )
         user_doc = await db.users.find_one({"user_id": existing["user_id"]}, {"_id": 0, "password_hash": 0})
         user = UserResponse(**user_doc)
@@ -388,6 +479,234 @@ async def daily_bonus(user: UserResponse = Depends(current_user)):
 @api_router.get("/store/packages")
 async def store_packages():
     return {"packages": COIN_PACKAGES, "note": "Gold Coin packages with promotional Sweeps Coins bonuses."}
+
+
+def stripe_client(request: Request) -> StripeCheckout:
+    if not STRIPE_API_KEY:
+        raise HTTPException(status_code=503, detail="Stripe is not configured")
+    webhook_url = f"{str(request.base_url).rstrip('/')}/api/webhook/stripe"
+    return StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
+
+
+def validate_origin(origin_url: str) -> str:
+    cleaned = origin_url.rstrip("/")
+    if not (cleaned.startswith("https://") or cleaned.startswith("http://") or cleaned.startswith("exp://")):
+        raise HTTPException(status_code=400, detail="Invalid origin URL")
+    return cleaned
+
+
+@api_router.post("/payments/checkout-session", response_model=CheckoutResponse)
+async def create_checkout_session(input_data: CheckoutRequest, request: Request, user: UserResponse = Depends(current_user)):
+    package = PACKAGE_BY_ID.get(input_data.package_id)
+    if not package:
+        raise HTTPException(status_code=400, detail="Invalid package")
+    origin = validate_origin(input_data.origin_url)
+    success_url = f"{origin}?checkout=success&session_id={{CHECKOUT_SESSION_ID}}"
+    cancel_url = f"{origin}?checkout=cancel"
+    metadata = {
+        "user_id": user.user_id,
+        "email": user.email,
+        "package_id": package["id"],
+        "gold_coins": str(package["gold_coins"]),
+        "bonus_sweeps_coins": str(package["bonus_sweeps_coins"]),
+    }
+    checkout_request = CheckoutSessionRequest(
+        amount=float(package["amount_usd"]),
+        currency="usd",
+        success_url=success_url,
+        cancel_url=cancel_url,
+        metadata=metadata,
+    )
+    session = await stripe_client(request).create_checkout_session(checkout_request)
+    await db.payment_transactions.insert_one({
+        "payment_id": f"pay_{uuid.uuid4().hex[:16]}",
+        "session_id": session.session_id,
+        "user_id": user.user_id,
+        "email": user.email,
+        "package_id": package["id"],
+        "amount_usd": float(package["amount_usd"]),
+        "currency": "usd",
+        "status": "initiated",
+        "payment_status": "pending",
+        "credited": False,
+        "metadata": metadata,
+        "created_at": now_iso(),
+        "updated_at": now_iso(),
+    })
+    return CheckoutResponse(checkout_url=session.url, session_id=session.session_id)
+
+
+async def credit_paid_checkout(session_id: str, status: str, payment_status: str, metadata: dict) -> tuple[bool, WalletResponse]:
+    tx = await db.payment_transactions.find_one({"session_id": session_id}, {"_id": 0})
+    if not tx:
+        raise HTTPException(status_code=404, detail="Payment transaction not found")
+    user_id = tx["user_id"]
+    package = PACKAGE_BY_ID.get(tx["package_id"])
+    if not package:
+        raise HTTPException(status_code=400, detail="Package no longer exists")
+
+    await db.payment_transactions.update_one(
+        {"session_id": session_id},
+        {"$set": {"status": status, "payment_status": payment_status, "metadata": metadata or tx.get("metadata", {}), "updated_at": now_iso()}},
+    )
+
+    if payment_status != "paid":
+        return bool(tx.get("credited")), await get_wallet(user_id)
+
+    claim = await db.payment_transactions.find_one_and_update(
+        {"session_id": session_id, "credited": False},
+        {"$set": {"credited": True, "credited_at": now_iso(), "status": status, "payment_status": payment_status, "updated_at": now_iso()}},
+        projection={"_id": 0},
+        return_document=ReturnDocument.AFTER,
+    )
+    if claim:
+        wallet_doc = await db.wallets.find_one_and_update(
+            {"user_id": user_id},
+            {
+                "$inc": {"gold_coins": float(package["gold_coins"]), "sweeps_coins": float(package["bonus_sweeps_coins"])},
+                "$set": {"updated_at": now_iso()},
+            },
+            projection={"_id": 0},
+            return_document=ReturnDocument.AFTER,
+        )
+        await record_transaction(user_id, "purchase_gc", "gc", package["gold_coins"], wallet_doc["gold_coins"], f"Purchased {package['name']}")
+        await record_transaction(user_id, "purchase_bonus_sc", "sc", package["bonus_sweeps_coins"], wallet_doc["sweeps_coins"], f"Promotional SC bonus from {package['name']}")
+        return True, WalletResponse(**wallet_doc)
+
+    return True, await get_wallet(user_id)
+
+
+@api_router.get("/payments/status/{session_id}", response_model=PaymentStatusResponse)
+async def payment_status(session_id: str, request: Request, user: UserResponse = Depends(current_user)):
+    tx = await db.payment_transactions.find_one({"session_id": session_id, "user_id": user.user_id}, {"_id": 0})
+    if not tx:
+        raise HTTPException(status_code=404, detail="Payment transaction not found")
+    checkout_status = await stripe_client(request).get_checkout_status(session_id)
+    credited, wallet_after = await credit_paid_checkout(
+        session_id,
+        checkout_status.status,
+        checkout_status.payment_status,
+        checkout_status.metadata,
+    )
+    return PaymentStatusResponse(
+        session_id=session_id,
+        status=checkout_status.status,
+        payment_status=checkout_status.payment_status,
+        credited=credited,
+        wallet=wallet_after,
+    )
+
+
+@api_router.post("/webhook/stripe")
+async def stripe_webhook(request: Request):
+    body = await request.body()
+    webhook_response = await stripe_client(request).handle_webhook(body, request.headers.get("Stripe-Signature"))
+    if webhook_response.session_id:
+        await credit_paid_checkout(
+            webhook_response.session_id,
+            webhook_response.event_type,
+            webhook_response.payment_status or "pending",
+            webhook_response.metadata or {},
+        )
+    return {"ok": True}
+
+
+@api_router.post("/redemptions", response_model=RedemptionResponse)
+async def create_redemption(input_data: RedemptionRequest, user: UserResponse = Depends(current_user)):
+    if not input_data.eligibility_confirmed or not input_data.offsite_age_verification_confirmed:
+        raise HTTPException(status_code=400, detail="Eligibility and offsite age verification confirmations are required")
+    amount = round(float(input_data.amount_sc), 2)
+    wallet_doc = await db.wallets.find_one_and_update(
+        {"user_id": user.user_id, "sweeps_coins": {"$gte": amount}},
+        {"$inc": {"sweeps_coins": -amount}, "$set": {"updated_at": now_iso()}},
+        projection={"_id": 0},
+        return_document=ReturnDocument.AFTER,
+    )
+    if not wallet_doc:
+        raise HTTPException(status_code=400, detail="Insufficient Sweeps Coins")
+    await record_transaction(user.user_id, "redemption_hold", "sc", -amount, wallet_doc["sweeps_coins"], "Sweeps Coins held for redemption review")
+    redemption = {
+        "redemption_id": f"redeem_{uuid.uuid4().hex[:16]}",
+        "user_id": user.user_id,
+        "email": user.email,
+        "amount_sc": amount,
+        "status": "pending",
+        "legal_name": input_data.legal_name,
+        "address": input_data.address,
+        "phone": input_data.phone,
+        "date_of_birth": input_data.date_of_birth,
+        "eligibility_confirmed": input_data.eligibility_confirmed,
+        "offsite_age_verification_confirmed": input_data.offsite_age_verification_confirmed,
+        "review_note": None,
+        "reviewed_by": None,
+        "created_at": now_iso(),
+        "reviewed_at": None,
+    }
+    await db.redemptions.insert_one(redemption.copy())
+    return RedemptionResponse(**redemption)
+
+
+@api_router.get("/redemptions", response_model=list[RedemptionResponse])
+async def my_redemptions(user: UserResponse = Depends(current_user)):
+    docs = await db.redemptions.find({"user_id": user.user_id}, {"_id": 0}).sort("created_at", -1).limit(25).to_list(25)
+    return [RedemptionResponse(**doc) for doc in docs]
+
+
+@api_router.get("/admin/summary", response_model=AdminSummaryResponse)
+async def admin_summary(admin: UserResponse = Depends(require_admin)):
+    wallet_totals = await db.wallets.aggregate([
+        {"$group": {"_id": None, "gold": {"$sum": "$gold_coins"}, "sweeps": {"$sum": "$sweeps_coins"}}}
+    ]).to_list(1)
+    paid = await db.payment_transactions.find({"payment_status": "paid"}, {"_id": 0}).to_list(10000)
+    return AdminSummaryResponse(
+        users=await db.users.count_documents({}),
+        pending_redemptions=await db.redemptions.count_documents({"status": "pending"}),
+        approved_redemptions=await db.redemptions.count_documents({"status": "approved"}),
+        successful_purchases=len(paid),
+        purchase_revenue_usd=round(sum(float(p.get("amount_usd", 0)) for p in paid), 2),
+        total_gold_coins=round(float(wallet_totals[0].get("gold", 0)) if wallet_totals else 0, 2),
+        total_sweeps_coins=round(float(wallet_totals[0].get("sweeps", 0)) if wallet_totals else 0, 2),
+    )
+
+
+@api_router.get("/admin/redemptions", response_model=list[RedemptionResponse])
+async def admin_redemptions(admin: UserResponse = Depends(require_admin)):
+    docs = await db.redemptions.find({}, {"_id": 0}).sort("created_at", -1).limit(100).to_list(100)
+    return [RedemptionResponse(**doc) for doc in docs]
+
+
+@api_router.post("/admin/redemptions/{redemption_id}/approve", response_model=RedemptionResponse)
+async def approve_redemption(redemption_id: str, input_data: RedemptionDecisionRequest, admin: UserResponse = Depends(require_admin)):
+    updated = await db.redemptions.find_one_and_update(
+        {"redemption_id": redemption_id, "status": "pending"},
+        {"$set": {"status": "approved", "review_note": input_data.note, "reviewed_by": admin.email, "reviewed_at": now_iso()}},
+        projection={"_id": 0},
+        return_document=ReturnDocument.AFTER,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Pending redemption not found")
+    return RedemptionResponse(**updated)
+
+
+@api_router.post("/admin/redemptions/{redemption_id}/deny", response_model=RedemptionResponse)
+async def deny_redemption(redemption_id: str, input_data: RedemptionDecisionRequest, admin: UserResponse = Depends(require_admin)):
+    current = await db.redemptions.find_one({"redemption_id": redemption_id, "status": "pending"}, {"_id": 0})
+    if not current:
+        raise HTTPException(status_code=404, detail="Pending redemption not found")
+    wallet_doc = await db.wallets.find_one_and_update(
+        {"user_id": current["user_id"]},
+        {"$inc": {"sweeps_coins": current["amount_sc"]}, "$set": {"updated_at": now_iso()}},
+        projection={"_id": 0},
+        return_document=ReturnDocument.AFTER,
+    )
+    await record_transaction(current["user_id"], "redemption_refund", "sc", current["amount_sc"], wallet_doc["sweeps_coins"], "Denied redemption refunded")
+    updated = await db.redemptions.find_one_and_update(
+        {"redemption_id": redemption_id},
+        {"$set": {"status": "denied", "review_note": input_data.note, "reviewed_by": admin.email, "reviewed_at": now_iso()}},
+        projection={"_id": 0},
+        return_document=ReturnDocument.AFTER,
+    )
+    return RedemptionResponse(**updated)
 
 
 @api_router.get("/transactions", response_model=list[TransactionResponse])
