@@ -37,6 +37,12 @@ SESSION_DAYS = 7
 FIRST_ADMIN_EMAIL = os.environ.get("FIRST_ADMIN_EMAIL", "flatmountaincasino@gmail.com").lower()
 STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY")
 MIN_REDEMPTION_SC = 10.0
+US_STATES = [
+    "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA",
+    "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK",
+    "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY", "DC",
+]
+DEFAULT_RESTRICTED_STATES = ["CT", "ID", "MI", "MT", "NV", "WA"]
 
 COIN_PACKAGES = [
     {"id": "starter", "name": "Starter Stack", "gold_coins": 25000, "bonus_sweeps_coins": 1.0, "amount_usd": 4.99, "price_label": "Entry"},
@@ -148,10 +154,21 @@ class RedemptionRequest(BaseModel):
     amount_sc: float = Field(ge=MIN_REDEMPTION_SC)
     legal_name: str = Field(min_length=2, max_length=120)
     address: str = Field(min_length=8, max_length=300)
+    state: str = Field(min_length=2, max_length=2)
     phone: str = Field(min_length=7, max_length=40)
     date_of_birth: str = Field(min_length=8, max_length=20)
     eligibility_confirmed: bool
+    state_confirmed: bool
     offsite_age_verification_confirmed: bool
+    payout_method: Literal["bank_transfer", "debit_card"]
+    bank_account_holder: str | None = Field(default=None, max_length=120)
+    bank_name: str | None = Field(default=None, max_length=120)
+    bank_routing_number: str | None = Field(default=None, max_length=20)
+    bank_account_last4: str | None = Field(default=None, max_length=4)
+    debit_cardholder_name: str | None = Field(default=None, max_length=120)
+    debit_card_last4: str | None = Field(default=None, max_length=4)
+    debit_exp_month: str | None = Field(default=None, max_length=2)
+    debit_exp_year: str | None = Field(default=None, max_length=4)
 
 
 class RedemptionDecisionRequest(BaseModel):
@@ -163,17 +180,33 @@ class RedemptionResponse(BaseModel):
     user_id: str
     email: str
     amount_sc: float
-    status: Literal["pending", "approved", "denied"]
+    status: Literal["pending", "approved", "pending_compliance", "payout_pending", "paid", "denied"]
     legal_name: str
     address: str
+    state: str | None = None
     phone: str
     date_of_birth: str
     eligibility_confirmed: bool
+    state_confirmed: bool = False
     offsite_age_verification_confirmed: bool
+    payout_method: str | None = None
+    payout_summary: str | None = None
+    payout_review_note: str | None = None
     review_note: str | None = None
     reviewed_by: str | None = None
     created_at: str
     reviewed_at: str | None = None
+    paid_at: str | None = None
+
+
+class EligibilityConfigResponse(BaseModel):
+    allowed_states: list[str]
+    restricted_states: list[str]
+    minimum_redemption_sc: float
+
+
+class EligibilityConfigUpdate(BaseModel):
+    restricted_states: list[str]
 
 
 class AdminSummaryResponse(BaseModel):
@@ -247,6 +280,38 @@ async def get_wallet(user_id: str) -> WalletResponse:
         insert_doc = wallet.copy()
         await db.wallets.insert_one(insert_doc)
     return WalletResponse(**wallet)
+
+
+async def get_eligibility_config() -> EligibilityConfigResponse:
+    config = await db.app_config.find_one({"config_id": "eligibility"}, {"_id": 0})
+    restricted = config.get("restricted_states", DEFAULT_RESTRICTED_STATES) if config else DEFAULT_RESTRICTED_STATES
+    restricted_clean = sorted({state.upper() for state in restricted if state.upper() in US_STATES})
+    allowed = [state for state in US_STATES if state not in restricted_clean]
+    return EligibilityConfigResponse(
+        allowed_states=allowed,
+        restricted_states=restricted_clean,
+        minimum_redemption_sc=MIN_REDEMPTION_SC,
+    )
+
+
+def payout_summary(input_data: RedemptionRequest) -> str:
+    if input_data.payout_method == "bank_transfer":
+        last4 = input_data.bank_account_last4 or "----"
+        bank_name = input_data.bank_name or "Bank"
+        return f"Bank transfer • {bank_name} • account ending {last4}"
+    last4 = input_data.debit_card_last4 or "----"
+    return f"Debit card • card ending {last4}"
+
+
+def validate_payout_details(input_data: RedemptionRequest):
+    if input_data.payout_method == "bank_transfer":
+        required = [input_data.bank_account_holder, input_data.bank_name, input_data.bank_routing_number, input_data.bank_account_last4]
+        if not all(required) or len(input_data.bank_account_last4 or "") != 4:
+            raise HTTPException(status_code=400, detail="Bank transfer requires account holder, bank name, routing number, and account last 4 digits")
+    if input_data.payout_method == "debit_card":
+        required = [input_data.debit_cardholder_name, input_data.debit_card_last4, input_data.debit_exp_month, input_data.debit_exp_year]
+        if not all(required) or len(input_data.debit_card_last4 or "") != 4:
+            raise HTTPException(status_code=400, detail="Debit payout requires cardholder, card last 4 digits, expiration month, and expiration year")
 
 
 async def record_transaction(user_id: str, tx_type: str, currency: str, amount: float, balance_after: float, note: str):
@@ -342,6 +407,7 @@ async def startup_indexes():
     await db.payment_transactions.create_index("session_id", unique=True)
     await db.redemptions.create_index("redemption_id", unique=True)
     await db.redemptions.create_index("status")
+    await db.app_config.create_index("config_id", unique=True)
     await db.users.update_many({"email": FIRST_ADMIN_EMAIL}, {"$set": {"role": "admin"}})
 
 
@@ -480,6 +546,11 @@ async def daily_bonus(user: UserResponse = Depends(current_user)):
 @api_router.get("/store/packages")
 async def store_packages():
     return {"packages": COIN_PACKAGES, "note": "Gold Coin packages with promotional Sweeps Coins bonuses."}
+
+
+@api_router.get("/eligibility/config", response_model=EligibilityConfigResponse)
+async def eligibility_config():
+    return await get_eligibility_config()
 
 
 def stripe_client(request: Request) -> StripeCheckout:
@@ -636,8 +707,15 @@ async def stripe_webhook(request: Request):
 
 @api_router.post("/redemptions", response_model=RedemptionResponse)
 async def create_redemption(input_data: RedemptionRequest, user: UserResponse = Depends(current_user)):
-    if not input_data.eligibility_confirmed or not input_data.offsite_age_verification_confirmed:
-        raise HTTPException(status_code=400, detail="Eligibility and offsite age verification confirmations are required")
+    if not input_data.eligibility_confirmed or not input_data.state_confirmed or not input_data.offsite_age_verification_confirmed:
+        raise HTTPException(status_code=400, detail="Eligibility, state, and offsite age verification confirmations are required")
+    state = input_data.state.upper()
+    if state not in US_STATES:
+        raise HTTPException(status_code=400, detail="State must be a valid US state or DC abbreviation")
+    config = await get_eligibility_config()
+    if state in config.restricted_states:
+        raise HTTPException(status_code=400, detail=f"Sweeps Coin redemption is not available in {state}")
+    validate_payout_details(input_data)
     amount = round(float(input_data.amount_sc), 2)
     wallet_doc = await db.wallets.find_one_and_update(
         {"user_id": user.user_id, "sweeps_coins": {"$gte": amount}},
@@ -653,17 +731,33 @@ async def create_redemption(input_data: RedemptionRequest, user: UserResponse = 
         "user_id": user.user_id,
         "email": user.email,
         "amount_sc": amount,
-        "status": "pending",
+        "status": "pending_compliance",
         "legal_name": input_data.legal_name,
         "address": input_data.address,
+        "state": state,
         "phone": input_data.phone,
         "date_of_birth": input_data.date_of_birth,
         "eligibility_confirmed": input_data.eligibility_confirmed,
+        "state_confirmed": input_data.state_confirmed,
         "offsite_age_verification_confirmed": input_data.offsite_age_verification_confirmed,
+        "payout_method": input_data.payout_method,
+        "payout_details": {
+            "bank_account_holder": input_data.bank_account_holder,
+            "bank_name": input_data.bank_name,
+            "bank_routing_number": input_data.bank_routing_number,
+            "bank_account_last4": input_data.bank_account_last4,
+            "debit_cardholder_name": input_data.debit_cardholder_name,
+            "debit_card_last4": input_data.debit_card_last4,
+            "debit_exp_month": input_data.debit_exp_month,
+            "debit_exp_year": input_data.debit_exp_year,
+        },
+        "payout_summary": payout_summary(input_data),
+        "payout_review_note": None,
         "review_note": None,
         "reviewed_by": None,
         "created_at": now_iso(),
         "reviewed_at": None,
+        "paid_at": None,
     }
     await db.redemptions.insert_one(redemption.copy())
     return RedemptionResponse(**redemption)
@@ -683,8 +777,8 @@ async def admin_summary(admin: UserResponse = Depends(require_admin)):
     paid = await db.payment_transactions.find({"payment_status": "paid"}, {"_id": 0}).to_list(10000)
     return AdminSummaryResponse(
         users=await db.users.count_documents({}),
-        pending_redemptions=await db.redemptions.count_documents({"status": "pending"}),
-        approved_redemptions=await db.redemptions.count_documents({"status": "approved"}),
+        pending_redemptions=await db.redemptions.count_documents({"status": {"$in": ["pending", "pending_compliance", "payout_pending"]}}),
+        approved_redemptions=await db.redemptions.count_documents({"status": {"$in": ["approved", "paid"]}}),
         successful_purchases=len(paid),
         purchase_revenue_usd=round(sum(float(p.get("amount_usd", 0)) for p in paid), 2),
         total_gold_coins=round(float(wallet_totals[0].get("gold", 0)) if wallet_totals else 0, 2),
@@ -698,10 +792,48 @@ async def admin_redemptions(admin: UserResponse = Depends(require_admin)):
     return [RedemptionResponse(**doc) for doc in docs]
 
 
+@api_router.put("/admin/eligibility/config", response_model=EligibilityConfigResponse)
+async def update_eligibility_config(input_data: EligibilityConfigUpdate, admin: UserResponse = Depends(require_admin)):
+    restricted = sorted({state.upper() for state in input_data.restricted_states if state.upper() in US_STATES})
+    await db.app_config.update_one(
+        {"config_id": "eligibility"},
+        {"$set": {"restricted_states": restricted, "updated_at": now_iso(), "updated_by": admin.email}},
+        upsert=True,
+    )
+    return await get_eligibility_config()
+
+
+@api_router.post("/admin/redemptions/{redemption_id}/approve-compliance", response_model=RedemptionResponse)
+async def approve_redemption_compliance(redemption_id: str, input_data: RedemptionDecisionRequest, admin: UserResponse = Depends(require_admin)):
+    updated = await db.redemptions.find_one_and_update(
+        {"redemption_id": redemption_id, "status": {"$in": ["pending", "pending_compliance"]}},
+        {"$set": {"status": "payout_pending", "review_note": input_data.note, "reviewed_by": admin.email, "reviewed_at": now_iso()}},
+        projection={"_id": 0},
+        return_document=ReturnDocument.AFTER,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Pending compliance redemption not found")
+    return RedemptionResponse(**updated)
+
+
+@api_router.post("/admin/redemptions/{redemption_id}/mark-paid", response_model=RedemptionResponse)
+async def mark_redemption_paid(redemption_id: str, input_data: RedemptionDecisionRequest, admin: UserResponse = Depends(require_admin)):
+    updated = await db.redemptions.find_one_and_update(
+        {"redemption_id": redemption_id, "status": {"$in": ["approved", "payout_pending"]}},
+        {"$set": {"status": "paid", "payout_review_note": input_data.note, "reviewed_by": admin.email, "paid_at": now_iso()}},
+        projection={"_id": 0},
+        return_document=ReturnDocument.AFTER,
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Payout-pending redemption not found")
+    await record_transaction(updated["user_id"], "redemption_paid", "sc", 0, 0, f"Redemption {redemption_id} marked paid")
+    return RedemptionResponse(**updated)
+
+
 @api_router.post("/admin/redemptions/{redemption_id}/approve", response_model=RedemptionResponse)
 async def approve_redemption(redemption_id: str, input_data: RedemptionDecisionRequest, admin: UserResponse = Depends(require_admin)):
     updated = await db.redemptions.find_one_and_update(
-        {"redemption_id": redemption_id, "status": "pending"},
+        {"redemption_id": redemption_id, "status": {"$in": ["pending", "pending_compliance"]}},
         {"$set": {"status": "approved", "review_note": input_data.note, "reviewed_by": admin.email, "reviewed_at": now_iso()}},
         projection={"_id": 0},
         return_document=ReturnDocument.AFTER,
@@ -713,7 +845,7 @@ async def approve_redemption(redemption_id: str, input_data: RedemptionDecisionR
 
 @api_router.post("/admin/redemptions/{redemption_id}/deny", response_model=RedemptionResponse)
 async def deny_redemption(redemption_id: str, input_data: RedemptionDecisionRequest, admin: UserResponse = Depends(require_admin)):
-    current = await db.redemptions.find_one({"redemption_id": redemption_id, "status": "pending"}, {"_id": 0})
+    current = await db.redemptions.find_one({"redemption_id": redemption_id, "status": {"$in": ["pending", "pending_compliance", "approved", "payout_pending"]}}, {"_id": 0})
     if not current:
         raise HTTPException(status_code=404, detail="Pending redemption not found")
     wallet_doc = await db.wallets.find_one_and_update(

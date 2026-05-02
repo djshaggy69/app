@@ -17,6 +17,27 @@ ADMIN_EMAIL = "flatmountaincasino@gmail.com"
 ADMIN_PASSWORD = "Password123!"
 
 
+def _redemption_payload(**overrides):
+    payload = {
+        "amount_sc": 10,
+        "legal_name": "TEST Redeemer",
+        "address": "123 Test Street, City, CA",
+        "state": "CA",
+        "phone": "5550001111",
+        "date_of_birth": "1990-01-01",
+        "eligibility_confirmed": True,
+        "state_confirmed": True,
+        "offsite_age_verification_confirmed": True,
+        "payout_method": "bank_transfer",
+        "bank_account_holder": "TEST Redeemer",
+        "bank_name": "TEST Bank",
+        "bank_routing_number": "021000021",
+        "bank_account_last4": "1234",
+    }
+    payload.update(overrides)
+    return payload
+
+
 @pytest.fixture(scope="session")
 def api_client():
     return requests
@@ -238,15 +259,7 @@ def test_redemption_minimum_10_sc_enforced(api_client, valid_base_url, created_u
     res = api_client.post(
         f"{valid_base_url}/api/redemptions",
         headers=_auth_headers(player["token"]),
-        json={
-            "amount_sc": 9.5,
-            "legal_name": "TEST Redeemer",
-            "address": "123 Test Street, City, ST",
-            "phone": "5550001111",
-            "date_of_birth": "1990-01-01",
-            "eligibility_confirmed": True,
-            "offsite_age_verification_confirmed": True,
-        },
+        json=_redemption_payload(amount_sc=9.5),
         timeout=25,
     )
     assert res.status_code == 422
@@ -259,15 +272,7 @@ def test_redemption_requires_compliance_checkboxes(api_client, valid_base_url, c
     res = api_client.post(
         f"{valid_base_url}/api/redemptions",
         headers=_auth_headers(player["token"]),
-        json={
-            "amount_sc": 10,
-            "legal_name": "TEST Redeemer",
-            "address": "123 Test Street, City, ST",
-            "phone": "5550001111",
-            "date_of_birth": "1990-01-01",
-            "eligibility_confirmed": False,
-            "offsite_age_verification_confirmed": True,
-        },
+        json=_redemption_payload(eligibility_confirmed=False),
         timeout=25,
     )
     assert res.status_code == 400
@@ -281,20 +286,12 @@ def test_redemption_hold_history_and_admin_approve(api_client, valid_base_url, c
     create = api_client.post(
         f"{valid_base_url}/api/redemptions",
         headers=_auth_headers(player["token"]),
-        json={
-            "amount_sc": 10,
-            "legal_name": "TEST Redeemer",
-            "address": "123 Test Street, City, ST",
-            "phone": "5550001111",
-            "date_of_birth": "1990-01-01",
-            "eligibility_confirmed": True,
-            "offsite_age_verification_confirmed": True,
-        },
+        json=_redemption_payload(),
         timeout=25,
     )
     assert create.status_code == 200
     redeem = create.json()
-    assert redeem["status"] == "pending"
+    assert redeem["status"] == "pending_compliance"
 
     wallet_after_hold = _wallet(api_client, valid_base_url, player["token"])
     assert wallet_after_hold["sweeps_coins"] == pytest.approx(wallet_before["sweeps_coins"] - 10, rel=0, abs=0.01)
@@ -328,15 +325,7 @@ def test_admin_deny_refunds_sc_to_player(api_client, valid_base_url, created_use
     create = api_client.post(
         f"{valid_base_url}/api/redemptions",
         headers=_auth_headers(player["token"]),
-        json={
-            "amount_sc": 10,
-            "legal_name": "TEST Redeemer",
-            "address": "123 Test Street, City, ST",
-            "phone": "5550001111",
-            "date_of_birth": "1990-01-01",
-            "eligibility_confirmed": True,
-            "offsite_age_verification_confirmed": True,
-        },
+        json=_redemption_payload(),
         timeout=25,
     )
     assert create.status_code == 200
@@ -356,6 +345,58 @@ def test_admin_deny_refunds_sc_to_player(api_client, valid_base_url, created_use
 
     refunded_wallet = _wallet(api_client, valid_base_url, player["token"])
     assert refunded_wallet["sweeps_coins"] == pytest.approx(held_wallet["sweeps_coins"] + 10, rel=0, abs=0.01)
+
+
+def test_location_eligibility_and_payout_status_flow(api_client, valid_base_url, created_user_ids, mongo_db):
+    player = _register_player(api_client, valid_base_url, created_user_ids)
+    _set_sc_balance(mongo_db, player["user"]["user_id"], 30)
+
+    restricted = api_client.post(
+        f"{valid_base_url}/api/redemptions",
+        headers=_auth_headers(player["token"]),
+        json=_redemption_payload(state="NV"),
+        timeout=25,
+    )
+    assert restricted.status_code == 400
+    assert "not available" in restricted.text
+
+    create = api_client.post(
+        f"{valid_base_url}/api/redemptions",
+        headers=_auth_headers(player["token"]),
+        json=_redemption_payload(
+            payout_method="debit_card",
+            debit_cardholder_name="TEST Redeemer",
+            debit_card_last4="4242",
+            debit_exp_month="12",
+            debit_exp_year="2028",
+        ),
+        timeout=25,
+    )
+    assert create.status_code == 200
+    redemption = create.json()
+    assert redemption["status"] == "pending_compliance"
+    assert redemption["state"] == "CA"
+    assert "card ending 4242" in redemption["payout_summary"]
+
+    admin = _login_admin(api_client, valid_base_url)
+    compliance = api_client.post(
+        f"{valid_base_url}/api/admin/redemptions/{redemption['redemption_id']}/approve-compliance",
+        headers=_auth_headers(admin["token"]),
+        json={"note": "TEST Compliance approved"},
+        timeout=25,
+    )
+    assert compliance.status_code == 200
+    assert compliance.json()["status"] == "payout_pending"
+
+    paid = api_client.post(
+        f"{valid_base_url}/api/admin/redemptions/{redemption['redemption_id']}/mark-paid",
+        headers=_auth_headers(admin["token"]),
+        json={"note": "TEST Payout sent"},
+        timeout=25,
+    )
+    assert paid.status_code == 200
+    assert paid.json()["status"] == "paid"
+    assert paid.json()["paid_at"]
 
 
 def test_core_auth_wallet_bonus_slots_activity_still_work(api_client, valid_base_url, created_user_ids):

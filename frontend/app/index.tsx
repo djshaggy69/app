@@ -40,14 +40,19 @@ type Redemption = {
   user_id: string;
   email: string;
   amount_sc: number;
-  status: "pending" | "approved" | "denied";
+  status: "pending" | "approved" | "pending_compliance" | "payout_pending" | "paid" | "denied";
   legal_name: string;
   address: string;
+  state?: string | null;
   phone: string;
   date_of_birth: string;
+  payout_method?: string | null;
+  payout_summary?: string | null;
   review_note?: string | null;
+  paid_at?: string | null;
   created_at: string;
 };
+type EligibilityConfig = { allowed_states: string[]; restricted_states: string[]; minimum_redemption_sc: number };
 type AdminSummary = {
   users: number;
   pending_redemptions: number;
@@ -115,14 +120,26 @@ export default function Index() {
   const [spinning, setSpinning] = useState(false);
   const [packages, setPackages] = useState<CoinPackage[]>([]);
   const [redemptions, setRedemptions] = useState<Redemption[]>([]);
+  const [eligibilityConfig, setEligibilityConfig] = useState<EligibilityConfig | null>(null);
   const [adminSummary, setAdminSummary] = useState<AdminSummary | null>(null);
   const [adminRedemptions, setAdminRedemptions] = useState<Redemption[]>([]);
   const [redeemAmount, setRedeemAmount] = useState("10");
   const [legalName, setLegalName] = useState("Royal Player");
   const [address, setAddress] = useState("123 Casino Way, Las Vegas, NV");
+  const [stateCode, setStateCode] = useState("CA");
   const [phone, setPhone] = useState("5551234567");
   const [dob, setDob] = useState("1990-01-01");
+  const [payoutMethod, setPayoutMethod] = useState<"bank_transfer" | "debit_card">("bank_transfer");
+  const [bankHolder, setBankHolder] = useState("Royal Player");
+  const [bankName, setBankName] = useState("Flat Mountain Bank");
+  const [routingNumber, setRoutingNumber] = useState("021000021");
+  const [bankLast4, setBankLast4] = useState("1234");
+  const [cardholderName, setCardholderName] = useState("Royal Player");
+  const [cardLast4, setCardLast4] = useState("4242");
+  const [cardExpMonth, setCardExpMonth] = useState("12");
+  const [cardExpYear, setCardExpYear] = useState("2028");
   const [eligibilityConfirmed, setEligibilityConfirmed] = useState(true);
+  const [stateConfirmed, setStateConfirmed] = useState(true);
   const [offsiteAgeConfirmed, setOffsiteAgeConfirmed] = useState(true);
   const pulse = useRef(new Animated.Value(1)).current;
 
@@ -165,6 +182,15 @@ export default function Index() {
       setPackages(data.packages || []);
     } catch {
       setPackages([]);
+    }
+  };
+
+  const loadEligibility = async () => {
+    try {
+      const data = await apiFetch("/eligibility/config", {}, token);
+      setEligibilityConfig(data);
+    } catch {
+      setEligibilityConfig(null);
     }
   };
 
@@ -247,6 +273,7 @@ export default function Index() {
         setWallet(data.wallet);
         await loadTransactions(savedToken);
         await loadPackages();
+        await loadEligibility();
         const checkoutSessionId = getCheckoutSessionId();
         if (checkoutSessionId) await confirmPayment(checkoutSessionId, savedToken);
       } catch {
@@ -259,7 +286,10 @@ export default function Index() {
   }, []);
 
   useEffect(() => {
-    if (token) loadPackages();
+    if (token) {
+      loadPackages();
+      loadEligibility();
+    }
   }, [token]);
 
   useEffect(() => {
@@ -285,8 +315,11 @@ export default function Index() {
       const data = await apiFetch(endpoint, { method: "POST", body: JSON.stringify(payload) }, null);
       await applyAuth(data);
       setLegalName(data.user.name);
+      setBankHolder(data.user.name);
+      setCardholderName(data.user.name);
       await loadTransactions(data.token);
       await loadPackages();
+      await loadEligibility();
       setMessage(authMode === "login" ? "Welcome back to the casino floor." : "Account created with starter coins.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Authentication failed.");
@@ -386,13 +419,24 @@ export default function Index() {
           amount_sc: Number(redeemAmount),
           legal_name: legalName,
           address,
+          state: stateCode.toUpperCase(),
           phone,
           date_of_birth: dob,
           eligibility_confirmed: eligibilityConfirmed,
+          state_confirmed: stateConfirmed,
           offsite_age_verification_confirmed: offsiteAgeConfirmed,
+          payout_method: payoutMethod,
+          bank_account_holder: bankHolder,
+          bank_name: bankName,
+          bank_routing_number: routingNumber,
+          bank_account_last4: bankLast4,
+          debit_cardholder_name: cardholderName,
+          debit_card_last4: cardLast4,
+          debit_exp_month: cardExpMonth,
+          debit_exp_year: cardExpYear,
         }),
       });
-      setMessage(`Redemption ${data.redemption_id} submitted for admin review.`);
+      setMessage(`Redemption ${data.redemption_id} submitted for compliance review.`);
       const walletData = await apiFetch("/wallet");
       setWallet(walletData);
       await loadRedemptions();
@@ -404,14 +448,14 @@ export default function Index() {
     }
   };
 
-  const decideRedemption = async (redemptionId: string, decision: "approve" | "deny") => {
+  const decideRedemption = async (redemptionId: string, decision: "approve-compliance" | "deny" | "mark-paid") => {
     setBusy(true);
     try {
       await apiFetch(`/admin/redemptions/${redemptionId}/${decision}`, {
         method: "POST",
-        body: JSON.stringify({ note: decision === "approve" ? "Approved by admin" : "Denied by admin" }),
+        body: JSON.stringify({ note: decision === "approve-compliance" ? "Compliance approved" : decision === "mark-paid" ? "Payout marked paid" : "Denied by admin" }),
       });
-      setMessage(decision === "approve" ? "Redemption approved." : "Redemption denied and refunded.");
+      setMessage(decision === "approve-compliance" ? "Compliance approved; payout pending." : decision === "mark-paid" ? "Redemption marked paid." : "Redemption denied and refunded.");
       await loadAdmin();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Admin decision failed.");
@@ -595,16 +639,44 @@ export default function Index() {
           {screen === "redeem" && (
             <View>
               <SectionTitle title="Sweeps Redemption" />
-              <Text style={styles.storeNote}>Minimum redemption is 10 SC. Requests place SC on hold until manual admin approval or denial.</Text>
+              <Text style={styles.storeNote}>Minimum redemption is {eligibilityConfig?.minimum_redemption_sc ?? 10} SC. Restricted states: {eligibilityConfig?.restricted_states.join(", ") || "loading"}. SC is held during compliance and payout review.</Text>
               <View style={styles.ruleCard}>
                 <CasinoInput label="Amount SC" value={redeemAmount} onChangeText={setRedeemAmount} keyboardType="default" />
                 <CasinoInput label="Legal Name" value={legalName} onChangeText={setLegalName} />
                 <CasinoInput label="Address" value={address} onChangeText={setAddress} />
+                <CasinoInput label="State" value={stateCode} onChangeText={(value) => setStateCode(value.toUpperCase().slice(0, 2))} />
                 <CasinoInput label="Phone" value={phone} onChangeText={setPhone} />
                 <CasinoInput label="Date of Birth" value={dob} onChangeText={setDob} />
+                <View style={styles.currencySwitch}>
+                  <Pressable testID="payout-bank" onPress={() => setPayoutMethod("bank_transfer")} style={[styles.currencyButton, payoutMethod === "bank_transfer" && styles.toggleActive]}>
+                    <Text style={[styles.currencyText, payoutMethod === "bank_transfer" && styles.currencyTextActive]}>Bank</Text>
+                  </Pressable>
+                  <Pressable testID="payout-debit" onPress={() => setPayoutMethod("debit_card")} style={[styles.currencyButton, payoutMethod === "debit_card" && styles.toggleActive]}>
+                    <Text style={[styles.currencyText, payoutMethod === "debit_card" && styles.currencyTextActive]}>Debit</Text>
+                  </Pressable>
+                </View>
+                {payoutMethod === "bank_transfer" ? (
+                  <View style={styles.payoutBox}>
+                    <CasinoInput label="Bank Holder" value={bankHolder} onChangeText={setBankHolder} />
+                    <CasinoInput label="Bank Name" value={bankName} onChangeText={setBankName} />
+                    <CasinoInput label="Routing Number" value={routingNumber} onChangeText={setRoutingNumber} />
+                    <CasinoInput label="Account Last4" value={bankLast4} onChangeText={(value) => setBankLast4(value.slice(0, 4))} />
+                  </View>
+                ) : (
+                  <View style={styles.payoutBox}>
+                    <CasinoInput label="Cardholder" value={cardholderName} onChangeText={setCardholderName} />
+                    <CasinoInput label="Card Last4" value={cardLast4} onChangeText={(value) => setCardLast4(value.slice(0, 4))} />
+                    <CasinoInput label="Exp Month" value={cardExpMonth} onChangeText={(value) => setCardExpMonth(value.slice(0, 2))} />
+                    <CasinoInput label="Exp Year" value={cardExpYear} onChangeText={(value) => setCardExpYear(value.slice(0, 4))} />
+                  </View>
+                )}
                 <Pressable testID="eligibility-check" onPress={() => setEligibilityConfirmed((v) => !v)} style={styles.ageRow}>
                   <Ionicons name={eligibilityConfirmed ? "checkbox" : "square-outline"} size={22} color="#D4AF37" />
                   <Text style={styles.ageText}>I confirm eligibility and accurate redemption details.</Text>
+                </Pressable>
+                <Pressable testID="state-check" onPress={() => setStateConfirmed((v) => !v)} style={styles.ageRow}>
+                  <Ionicons name={stateConfirmed ? "checkbox" : "square-outline"} size={22} color="#D4AF37" />
+                  <Text style={styles.ageText}>I confirm my state is accurate and redemption is allowed there.</Text>
                 </Pressable>
                 <Pressable testID="offsite-age-check" onPress={() => setOffsiteAgeConfirmed((v) => !v)} style={styles.ageRow}>
                   <Ionicons name={offsiteAgeConfirmed ? "checkbox" : "square-outline"} size={22} color="#D4AF37" />
@@ -618,8 +690,8 @@ export default function Index() {
               {redemptions.length === 0 ? <Text style={styles.storeNote}>No redemption requests yet.</Text> : redemptions.map((item) => (
                 <View key={item.redemption_id} style={styles.transactionRow}>
                   <View>
-                    <Text style={styles.transactionTitle}>{item.amount_sc.toFixed(2)} SC • {item.status}</Text>
-                    <Text style={styles.transactionMeta}>{item.legal_name}</Text>
+                    <Text style={styles.transactionTitle}>{item.amount_sc.toFixed(2)} SC • {item.status.replace("_", " ")}</Text>
+                    <Text style={styles.transactionMeta}>{item.legal_name} • {item.state || "--"} • {item.payout_summary || "payout on file"}</Text>
                   </View>
                   <Text style={styles.transactionAmount}>{item.status.toUpperCase()}</Text>
                 </View>
@@ -670,14 +742,25 @@ export default function Index() {
                   <Text style={styles.packageLabel}>{item.status.toUpperCase()}</Text>
                   <Text style={styles.packageName}>{item.amount_sc.toFixed(2)} SC — {item.legal_name}</Text>
                   <Text style={styles.packageCopy}>{item.email}</Text>
-                  <Text style={styles.packageCopy}>{item.address} • {item.phone} • DOB {item.date_of_birth}</Text>
-                  {item.status === "pending" && (
+                  <Text style={styles.packageCopy}>{item.address}, {item.state || "--"} • {item.phone} • DOB {item.date_of_birth}</Text>
+                  <Text style={styles.packageCopy}>{item.payout_summary || "No payout summary"}</Text>
+                  {(item.status === "pending" || item.status === "pending_compliance") && (
                     <View style={styles.adminActions}>
-                      <Pressable testID={`approve-${item.redemption_id}`} disabled={busy} onPress={() => decideRedemption(item.redemption_id, "approve")} style={styles.approveButton}>
-                        <Text style={styles.adminActionText}>Approve</Text>
+                      <Pressable testID={`approve-compliance-${item.redemption_id}`} disabled={busy} onPress={() => decideRedemption(item.redemption_id, "approve-compliance")} style={styles.approveButton}>
+                        <Text style={styles.adminActionText}>Approve Compliance</Text>
                       </Pressable>
                       <Pressable testID={`deny-${item.redemption_id}`} disabled={busy} onPress={() => decideRedemption(item.redemption_id, "deny")} style={styles.denyButton}>
                         <Text style={styles.adminActionText}>Deny</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                  {(item.status === "approved" || item.status === "payout_pending") && (
+                    <View style={styles.adminActions}>
+                      <Pressable testID={`mark-paid-${item.redemption_id}`} disabled={busy} onPress={() => decideRedemption(item.redemption_id, "mark-paid")} style={styles.approveButton}>
+                        <Text style={styles.adminActionText}>Mark Paid</Text>
+                      </Pressable>
+                      <Pressable testID={`deny-${item.redemption_id}`} disabled={busy} onPress={() => decideRedemption(item.redemption_id, "deny")} style={styles.denyButton}>
+                        <Text style={styles.adminActionText}>Deny + Refund</Text>
                       </Pressable>
                     </View>
                   )}
@@ -849,6 +932,7 @@ const styles = StyleSheet.create({
   ruleCard: { borderRadius: 18, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.18)", padding: 16, marginBottom: 12 },
   ruleTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" },
   ruleBody: { color: "#A1A1AA", lineHeight: 22, marginTop: 8 },
+  payoutBox: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: "rgba(212,175,55,0.14)" },
   adminGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginBottom: 18 },
   adminMetric: { width: "48%", minHeight: 78, borderRadius: 18, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.2)", padding: 14, justifyContent: "center" },
   adminMetricValue: { color: "#D4AF37", fontSize: 22, fontWeight: "900", marginTop: 6 },
