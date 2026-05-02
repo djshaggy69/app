@@ -48,6 +48,6 @@
   "seed_data_creation": "Created TEST users via /api/auth/register during backend and UI validation; inserted temporary slot_bonus_rounds fixtures for deterministic free-spin checks and cleaned them.",
   "retest_needed": false,
   "should_main_agent_self_test": true,
-  "context_for_next_testing_agent": "Public URL tested: https://jackpot-hub-100.preview.emergentagent.com. Bonus triggered on UI spin attempt 2 in this run; FREE SPIN CTA and active free-spin banner were both visible and persisted after consuming one free spin.",
+  "context_for_next_testing_agent": "Public URL tested: https://sweeps-social-casino.preview.emergentagent.com. Bonus triggered on UI spin attempt 2 in this run; FREE SPIN CTA and active free-spin banner were both visible and persisted after consuming one free spin.",
   "rca_of_issue": "No blocking backend/frontend functional defect reproduced for requested bonus/free-spin and celebration features. Remaining observations are runtime/dependency warnings only."
 }

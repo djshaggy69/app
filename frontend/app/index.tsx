@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import BlackjackGame from "../src/games/BlackjackGame";
 import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
@@ -25,7 +26,7 @@ import {
 type Wallet = { user_id: string; gold_coins: number; sweeps_coins: number; updated_at: string };
 type User = { user_id: string; email: string; name: string; picture?: string | null; provider: string; role: "player" | "admin"; created_at: string };
 type AuthPayload = { token: string; user: User; wallet: Wallet };
-type AppScreen = "lobby" | "slots" | "fishing" | "store" | "redeem" | "activity" | "rules" | "admin";
+type AppScreen = "lobby" | "slots" | "fishing" | "blackjack" | "store" | "redeem" | "activity" | "rules" | "admin";
 type Transaction = {
   transaction_id: string;
   type: string;
@@ -829,6 +830,17 @@ export default function Index() {
     );
   }
 
+  if (screen === "blackjack") {
+    return (
+      <BlackjackGame
+        token={token}
+        wallet={wallet}
+        setWallet={setWallet}
+        onBack={() => setScreen("lobby")}
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <LinearGradient colors={["#08080A", "#140909", "#08080A"]} style={styles.screen}>
@@ -883,6 +895,17 @@ export default function Index() {
                 </LinearGradient>
               </Pressable>
 
+              <Pressable testID="open-blackjack" onPress={() => setScreen("blackjack")} style={({ pressed }) => [styles.liveFeatureCard, pressed && styles.pressed]}>
+                <LinearGradient colors={["#0D3B1E", "#041A0A"]} style={styles.liveFeatureInner}>
+                  <View style={[styles.liveFeatureIcon, { backgroundColor: "rgba(16,185,129,0.12)", borderColor: "rgba(16,185,129,0.35)" }]}><MaterialCommunityIcons name="cards-playing" size={34} color="#10B981" /></View>
+                  <View style={styles.gameTextWrap}>
+                    <Text style={styles.gameTitle}>Live Blackjack</Text>
+                    <Text style={styles.gameCopy}>Multiplayer tables • Hit, Stand, Double Down • Beat the dealer.</Text>
+                  </View>
+                  <View style={styles.liveBadge}><View style={styles.liveDot} /><Text style={styles.liveText}>LIVE</Text></View>
+                </LinearGradient>
+              </Pressable>
+
               <SectionTitle title="Featured Game" />
               <Pressable testID="open-slots-card" onPress={() => setScreen("slots")} style={({ pressed }) => [styles.gameCard, pressed && styles.pressed]}>
                 <View style={styles.gameIcon}>
@@ -901,6 +924,16 @@ export default function Index() {
                 <View style={styles.gameTextWrap}>
                   <Text style={styles.gameTitle}>Fishing Royale Live</Text>
                   <Text style={styles.gameCopy}>Shared live reef room, cannon shots, moving fish, leaderboard.</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={22} color="#A1A1AA" />
+              </Pressable>
+              <Pressable testID="open-blackjack-card" onPress={() => setScreen("blackjack")} style={({ pressed }) => [styles.gameCard, styles.gameCardSpacing, pressed && styles.pressed]}>
+                <View style={styles.gameIcon}>
+                  <MaterialCommunityIcons name="cards-playing" size={42} color="#10B981" />
+                </View>
+                <View style={styles.gameTextWrap}>
+                  <Text style={styles.gameTitle}>Live Blackjack</Text>
+                  <Text style={styles.gameCopy}>Multiplayer tables, hit/stand/double, beat the dealer for big wins.</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={22} color="#A1A1AA" />
               </Pressable>

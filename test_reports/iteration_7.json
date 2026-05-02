@@ -51,6 +51,6 @@
   "seed_data_creation": "Created TEST users via /api/auth/register during backend and UI runs.",
   "retest_needed": true,
   "should_main_agent_self_test": true,
-  "context_for_next_testing_agent": "Public preview tested: https://jackpot-hub-100.preview.emergentagent.com. Full-screen Gold Mine visuals and controls rendered; tab clutter absent in slot mode; slot-back returns to lobby. Stop condition reached for repeated spin-state selector strategy attempts; next run should use newly added testIDs for deterministic checks.",
+  "context_for_next_testing_agent": "Public preview tested: https://sweeps-social-casino.preview.emergentagent.com. Full-screen Gold Mine visuals and controls rendered; tab clutter absent in slot mode; slot-back returns to lobby. Stop condition reached for repeated spin-state selector strategy attempts; next run should use newly added testIDs for deterministic checks.",
   "rca_of_issue": "No blocking backend/API defect reproduced. Main unresolved item is testability gap: dynamic full-screen slot result surfaces lack stable selectors, causing flaky automation for strict wallet/message/reel delta assertions even though functional signs (free spin banner, celebration, successful spin calls in backend logs) indicate spins execute."
 }

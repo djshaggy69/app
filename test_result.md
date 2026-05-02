@@ -101,3 +101,193 @@
 #====================================================================================================
 # Testing Data - Main Agent and testing sub agent both should log testing data below this section
 #====================================================================================================
+
+user_problem_statement: "Build a social casino app with multiple games including Blackjack, with multiplayer support, dual currency (GC/SC), and high-quality graphics"
+
+backend:
+  - task: "Blackjack Tables API - GET /api/game/blackjack/tables"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Implemented blackjack tables listing endpoint. Creates 3 tables if none exist. Returns table summaries with seat info."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Returns 3 tables with correct structure. Includes wallet data, table names, seat counts, min/max bets. Tested via backend_test.py."
+
+  - task: "Blackjack Join Table - POST /api/game/blackjack/join"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Join a specific table or quick-join. Handles seat assignment, player cleanup, round reset after resolved."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Quick join (room_id: null) successfully assigns player to available table. Returns room state with players, dealer_hand, wallet. Player seated correctly."
+
+  - task: "Blackjack Bet & Deal - POST /api/game/blackjack/bet"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Places bet, deducts from wallet, deals 2 cards to player and dealer. Auto-deals when 1+ player bets."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Bet correctly deducts from wallet (100 GC deducted). Auto-deals 2 cards to player and 2 to dealer. Dealer's second card properly hidden. Hand values calculated correctly. Table status changes to 'playing'."
+
+  - task: "Blackjack Hit - POST /api/game/blackjack/hit"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Draw a card. Handles bust, 21, and turn progression to next player."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Draws one card correctly. Hand value updates. Bust detection works (hand > 21 sets status to 'busted'). Round auto-resolves when player busts."
+
+  - task: "Blackjack Stand - POST /api/game/blackjack/stand"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Stand on current hand. Triggers dealer turn and resolution when all players done."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Stand triggers dealer turn and round resolution. Dealer cards revealed (second card no longer hidden). Dealer draws to 17+. Player outcomes calculated correctly (won/lost/push). Winnings credited to wallet. Tested with hand value 16, dealer busted at 22, player won 200 GC."
+
+  - task: "Blackjack Double Down - POST /api/game/blackjack/double"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Double bet, draw one card, auto-stand. Only allowed on first two cards."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Bet correctly doubled (100 -> 200). Additional 100 GC deducted from wallet. Exactly one card drawn. Player auto-stands after double. Round resolves correctly with doubled bet."
+
+  - task: "Blackjack Round Resolution"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Dealer draws to 17+, compares hands, credits winnings. Blackjack pays 3:2, push returns bet."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Dealer draws to 17+ correctly. Hand comparison works. Winnings credited to wallet. Status changes to 'resolved'. Player outcomes: won (2x bet), lost (0), push (bet returned), blackjack (2.5x bet), busted (0). Transactions recorded correctly."
+
+  - task: "Blackjack New Round - POST /api/game/blackjack/new-round"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Resets table for a new round. Clears hands, bets, and sets status to waiting."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Table reset correctly. Status changed to 'waiting'. Dealer hand cleared (0 cards). All players reset: hands cleared, bets set to 0, status set to 'waiting'. Ready for new round."
+
+  - task: "Existing Slots API"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Existing slots game - verified working from previous session"
+
+  - task: "Existing Fishing API"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Existing fishing game - verified working from previous session"
+
+frontend:
+  - task: "Blackjack Game UI"
+    implemented: true
+    working: "NA"
+    file: "src/games/BlackjackGame.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Full blackjack game with table lobby, card rendering, hit/stand/double actions, dealer reveal, and result display. Verified via screenshots."
+
+  - task: "Lobby Blackjack Card"
+    implemented: true
+    working: true
+    file: "app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: true
+          agent: "main"
+          comment: "Added Live Blackjack card to lobby with green theme. Verified visible in screenshot."
+
+metadata:
+  created_by: "main_agent"
+  version: "1.0"
+  test_sequence: 2
+  run_ui: false
+
+test_plan:
+  current_focus: []
+  stuck_tasks: []
+  test_all: false
+  test_priority: "high_first"
+
+agent_communication:
+    - agent: "main"
+      message: "Implemented full Blackjack game backend with 8 new endpoints. All are on /api/game/blackjack/*. Please test the complete flow: 1) Get tables, 2) Join table, 3) Place bet (auto-deals), 4) Hit/Stand/Double, 5) Round resolution with wallet credits, 6) New round. Test credentials: email=test.player.1777681350@example.com password=Password123! - First login to get token, then use it for all blackjack endpoints."
+    - agent: "testing"
+      message: "✅ ALL BLACKJACK BACKEND TESTS PASSED! Tested all 8 endpoints with comprehensive flow. Created backend_test.py for automated testing. Key validations: (1) Tables API returns 3 tables with correct data, (2) Join/quick-join works, (3) Bet deducts wallet and deals cards correctly, (4) Dealer's second card properly hidden during play, (5) Hit draws cards and detects bust, (6) Stand triggers dealer turn and resolution, (7) Round resolution calculates outcomes correctly (won/lost/push/blackjack), (8) Winnings credited to wallet with transactions, (9) Double down doubles bet and draws one card, (10) New round resets table. No critical issues found. Backend is production-ready."

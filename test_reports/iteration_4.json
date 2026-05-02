@@ -54,6 +54,6 @@
   "seed_data_creation": "TEST_ users created by existing pytest suites and cleaned by teardown fixtures.",
   "retest_needed": true,
   "should_main_agent_self_test": true,
-  "context_for_next_testing_agent": "Public URL tested: https://jackpot-hub-100.preview.emergentagent.com. Google redirect URL validated to auth.emergentagent.com with current-origin redirect param. Invalid hash/query callback parsing works and backend verification returns 401 as expected, but URL cleanup did not occur on failed callback. Full successful Google OAuth completion still needs human-interactive validation.",
+  "context_for_next_testing_agent": "Public URL tested: https://sweeps-social-casino.preview.emergentagent.com. Google redirect URL validated to auth.emergentagent.com with current-origin redirect param. Invalid hash/query callback parsing works and backend verification returns 401 as expected, but URL cleanup did not occur on failed callback. Full successful Google OAuth completion still needs human-interactive validation.",
   "rca_of_issue": "RCA: clearGoogleSessionFromUrl() is called only in success path inside boot() after /api/auth/google/session returns success. Repro: open app with invalid callback URL (#session_id=... or ?session_id=...). App shows 'Google session could not be verified' and returns to auth screen, but session_id remains in URL. Mitigation: call URL cleanup in finally or in both success/error branches after callback handling."
 }

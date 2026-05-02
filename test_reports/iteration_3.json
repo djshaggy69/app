@@ -41,6 +41,6 @@
   "seed_data_creation": "Created TEST_ users via /api/auth/register during tests; cleaned via fixture teardown.",
   "retest_needed": false,
   "should_main_agent_self_test": true,
-  "context_for_next_testing_agent": "Public URL used: https://jackpot-hub-100.preview.emergentagent.com. UI control coverage on Redeem/Admin passed; UI redemption submission success path was not executed in-browser due low SC in tested admin session, but backend API workflows were fully validated by pytest.",
+  "context_for_next_testing_agent": "Public URL used: https://sweeps-social-casino.preview.emergentagent.com. UI control coverage on Redeem/Admin passed; UI redemption submission success path was not executed in-browser due low SC in tested admin session, but backend API workflows were fully validated by pytest.",
   "rca_of_issue": "No blocking defects reproduced in requested scope during this iteration."
 }
