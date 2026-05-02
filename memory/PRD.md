@@ -40,6 +40,8 @@ User has a casino starter and approved building the recommended next step: a mob
 - Replaced the placeholder 3-box slot with Flat-Mountain Royale: 5 reels, 3 rows, 10 paylines, weighted symbols, WILD substitution, jackpot meter, winning line summaries, and highlighted winning cells.
 - Added Flat-Mountain Royale bonus/free-spin rounds: 3+ CROWN scatters award 5 or 8 free spins, free spins consume without wager deduction, and free-spin wins pay with a 2x multiplier.
 - Added richer win/bonus celebration overlay with animated scale/fade, confetti accents, bonus/free-spin banner, and FREE SPIN button mode.
+- Rebuilt the slot as a dedicated full-screen `Gold Mine Royale` play mode inspired by user reference: promo banner, jackpot ribbon, gold mine title coin, ornate 5x3 icon reel cabinet, giant spin controls, balance/play level deck, full-screen back control, and no tab/header clutter during gameplay.
+- Added stable full-screen slot test IDs for wallet, reel grid, reel symbols, and message plate to support deterministic UI testing.
 
 ## Testing Summary
 - Self-tested backend via curl/register/login/me/daily bonus/GC spin/SC spin/transactions.
@@ -51,6 +53,7 @@ User has a casino starter and approved building the recommended next step: a mob
 - Google auth fix testing: `26 passed` across regression suites, Google redirect verified to Emergent Auth, invalid callback cleanup verified, and testing report saved in `/app/test_reports/iteration_4.json`.
 - Daily bonus + slot upgrade testing: `30 passed` across backend suites; testing agent verified bonus and upgraded slot in `/app/test_reports/iteration_5.json`; final preview confirmed daily ready/claimed states and 5x3 slot spin.
 - Bonus/free-spin testing: testing agent verified backend + frontend in `/app/test_reports/iteration_6.json`; added `/app/backend/tests/test_slot_bonus_rounds.py`; local regression confirmed 13 focused casino/slot tests passed after cleanup.
+- Full-screen reference-style slot testing: testing agent verified in `/app/test_reports/iteration_7.json`; follow-up self-test confirmed stable IDs and post-spin message/wallet updates.
 
 ## Remaining Backlog
 ### P0

@@ -1079,11 +1079,11 @@ function FullScreenSlotGame({
           <View style={styles.fullWalletStrip}>
             <View style={styles.fullWalletPill}>
               <Ionicons name="ellipse" size={13} color="#FFD700" />
-              <Text style={styles.fullWalletText}>{wallet.gold_coins.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
+              <Text testID="full-wallet-gc" style={styles.fullWalletText}>{wallet.gold_coins.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
             </View>
             <View style={styles.fullWalletPill}>
               <Ionicons name="diamond" size={15} color="#00E5FF" />
-              <Text style={styles.fullWalletText}>{wallet.sweeps_coins.toFixed(2)}</Text>
+              <Text testID="full-wallet-sc" style={styles.fullWalletText}>{wallet.sweeps_coins.toFixed(2)}</Text>
             </View>
           </View>
           <Pressable testID="slot-info" style={styles.roundGlassButton}>
@@ -1125,18 +1125,18 @@ function FullScreenSlotGame({
 
         <View style={styles.ornateReelFrame}>
           <View style={styles.goldRailTop} />
-          <View style={styles.fullSlotGrid}>
+          <View testID="full-reel-grid" style={styles.fullSlotGrid}>
             {slotGrid.map((row, rowIndex) => (
               <View key={`full-row-${rowIndex}`} style={styles.fullSlotGridRow}>
                 {row.map((symbol, colIndex) => {
                   const active = winningLines.some((line) => colIndex < line.matches && line.pattern[colIndex] === rowIndex);
-                  return <GoldMineSymbol key={`${rowIndex}-${colIndex}-${symbol}`} symbol={symbol} active={active} spinning={spinning} />;
+                  return <GoldMineSymbol key={`${rowIndex}-${colIndex}-${symbol}`} symbol={symbol} active={active} spinning={spinning} rowIndex={rowIndex} colIndex={colIndex} />;
                 })}
               </View>
             ))}
           </View>
           <View style={styles.reelMessagePlate}>
-            <Text style={styles.reelMessageText}>{bonusActive ? "FREE SPIN ROUND" : message || "HAVE FUN!"}</Text>
+            <Text testID="full-reel-message" style={styles.reelMessageText}>{bonusActive ? "FREE SPIN ROUND" : message || "HAVE FUN!"}</Text>
           </View>
           <View style={styles.goldRailBottom} />
           {celebration && <CelebrationOverlay celebration={celebration} scale={celebrateScale} opacity={celebrateOpacity} />}
@@ -1153,7 +1153,7 @@ function FullScreenSlotGame({
           </View>
           <View style={styles.playLevelPanel}>
             <Text style={styles.panelLabel}>BALANCE</Text>
-            <Text style={styles.panelValue}>{currentBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
+            <Text testID="full-balance-value" style={styles.panelValue}>{currentBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text>
             <Pressable testID="full-bet-minus" onPress={() => setBet(String(Math.max(currency === "gc" ? 1 : 0.1, Number(bet) - (currency === "gc" ? 50 : 0.5))))} style={styles.levelButton}>
               <Text style={styles.levelButtonText}>−</Text>
             </Pressable>
@@ -1198,7 +1198,7 @@ function JackpotTile({ label, value, color }: { label: string; value: string; co
   );
 }
 
-function GoldMineSymbol({ symbol, active, spinning }: { symbol: string; active: boolean; spinning: boolean }) {
+function GoldMineSymbol({ symbol, active, spinning, rowIndex, colIndex }: { symbol: string; active: boolean; spinning: boolean; rowIndex: number; colIndex: number }) {
   const iconMap: Record<string, keyof typeof MaterialCommunityIcons.glyphMap> = {
     SEVEN: "numeric-7-box",
     WILD: "star-four-points",
@@ -1220,7 +1220,7 @@ function GoldMineSymbol({ symbol, active, spinning }: { symbol: string; active: 
     HORSESHOE: "#35D07F",
   };
   return (
-    <LinearGradient colors={active ? ["#FFF7C2", "#FFD700"] : ["#09103A", "#02051C"]} style={[styles.goldSymbolTile, active && styles.goldSymbolTileWin, spinning && styles.slotCellSpin]}>
+    <LinearGradient testID={`full-symbol-${rowIndex}-${colIndex}`} colors={active ? ["#FFF7C2", "#FFD700"] : ["#09103A", "#02051C"]} style={[styles.goldSymbolTile, active && styles.goldSymbolTileWin, spinning && styles.slotCellSpin]}>
       <MaterialCommunityIcons name={iconMap[symbol] || "diamond-stone"} size={38} color={active ? "#421B00" : colors[symbol] || "#FFD700"} />
     </LinearGradient>
   );

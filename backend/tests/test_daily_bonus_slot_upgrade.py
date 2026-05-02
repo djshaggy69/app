@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 import requests
+from dotenv import load_dotenv
 from pymongo import MongoClient
 
 
@@ -11,8 +12,9 @@ from pymongo import MongoClient
 BASE_URL = (os.environ.get("EXPO_BACKEND_URL") or os.environ.get("EXPO_PUBLIC_BACKEND_URL") or "").rstrip("/")
 ADMIN_EMAIL = "flatmountaincasino@gmail.com"
 ADMIN_PASSWORD = "Password123!"
-MONGO_URL = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
-DB_NAME = os.environ.get("DB_NAME", "test_database")
+load_dotenv("/app/backend/.env")
+MONGO_URL = os.environ.get("MONGO_URL")
+DB_NAME = os.environ.get("DB_NAME")
 
 
 @pytest.fixture(scope="session")
@@ -131,6 +133,7 @@ def test_slot_spin_returns_5x3_grid_paylines_and_wallet(valid_base_url):
 
 
 def test_free_spin_round_consumes_bonus_without_deducting_bet(valid_base_url):
+    assert MONGO_URL and DB_NAME, "MONGO_URL and DB_NAME must be configured"
     token, wallet_before, user = _register_user(valid_base_url)
     client = MongoClient(MONGO_URL)
     db = client[DB_NAME]
