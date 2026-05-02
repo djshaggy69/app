@@ -1,30 +1,595 @@
-import { Text, View, StyleSheet, Image } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
+import Constants from "expo-constants";
+import * as Haptics from "expo-haptics";
+import * as Linking from "expo-linking";
+import { LinearGradient } from "expo-linear-gradient";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Animated,
+  Keyboard,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableWithoutFeedback,
+  View,
+} from "react-native";
 
-const EXPO_PUBLIC_BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
+type Wallet = { user_id: string; gold_coins: number; sweeps_coins: number; updated_at: string };
+type User = { user_id: string; email: string; name: string; picture?: string | null; provider: string; created_at: string };
+type AuthPayload = { token: string; user: User; wallet: Wallet };
+type Transaction = {
+  transaction_id: string;
+  type: string;
+  currency: "gc" | "sc";
+  amount: number;
+  balance_after: number;
+  note: string;
+  created_at: string;
+};
+
+const extra = Constants.expoConfig?.extra as { EXPO_PUBLIC_BACKEND_URL?: string } | undefined;
+const BACKEND_URL = extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BACKEND_URL || "";
+const API_URL = `${BACKEND_URL}/api`;
+const TOKEN_KEY = "flat_mountain_session_token";
+const INITIAL_REELS = ["7", "BAR", "CROWN"];
+
+function getGoogleSessionId() {
+  if (Platform.OS !== "web" || typeof window === "undefined") return null;
+  const hash = window.location.hash || "";
+  if (!hash.includes("session_id=")) return null;
+  const params = new URLSearchParams(hash.replace("#", ""));
+  return params.get("session_id");
+}
 
 export default function Index() {
-  console.log(EXPO_PUBLIC_BACKEND_URL, "EXPO_PUBLIC_BACKEND_URL");
+  const [token, setToken] = useState<string | null>(null);
+  const [user, setUser] = useState<User | null>(null);
+  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [screen, setScreen] = useState<"lobby" | "slots" | "store" | "activity" | "rules">("lobby");
+  const [authMode, setAuthMode] = useState<"login" | "register">("login");
+  const [name, setName] = useState("Royal Player");
+  const [email, setEmail] = useState("player@example.com");
+  const [password, setPassword] = useState("Password123!");
+  const [ageConfirmed, setAgeConfirmed] = useState(true);
+  const [message, setMessage] = useState("Welcome to Flat-Mountain Casino.");
+  const [busy, setBusy] = useState(false);
+  const [currency, setCurrency] = useState<"gc" | "sc">("gc");
+  const [bet, setBet] = useState("100");
+  const [reels, setReels] = useState(INITIAL_REELS);
+  const [spinning, setSpinning] = useState(false);
+  const pulse = useRef(new Animated.Value(1)).current;
+
+  const currentBalance = currency === "gc" ? wallet?.gold_coins ?? 0 : wallet?.sweeps_coins ?? 0;
+
+  const apiFetch = async (path: string, options: RequestInit = {}, authToken = token) => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (authToken) headers.Authorization = `Bearer ${authToken}`;
+    const res = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers: { ...headers, ...(options.headers as Record<string, string> | undefined) },
+      credentials: "include",
+    });
+    const text = await res.text();
+    const data = text ? JSON.parse(text) : {};
+    if (!res.ok) throw new Error(data.detail || "Request failed");
+    return data;
+  };
+
+  const applyAuth = async (payload: AuthPayload) => {
+    setToken(payload.token);
+    setUser(payload.user);
+    setWallet(payload.wallet);
+    await AsyncStorage.setItem(TOKEN_KEY, payload.token);
+  };
+
+  const loadTransactions = async (authToken = token) => {
+    if (!authToken) return;
+    try {
+      const data = await apiFetch("/transactions", {}, authToken);
+      setTransactions(data);
+    } catch {
+      setTransactions([]);
+    }
+  };
+
+  useEffect(() => {
+    const boot = async () => {
+      const sessionId = getGoogleSessionId();
+      if (sessionId) {
+        try {
+          const payload = await apiFetch("/auth/google/session", {
+            method: "POST",
+            body: JSON.stringify({ session_id: sessionId }),
+          }, null);
+          await applyAuth(payload);
+          if (typeof window !== "undefined") window.location.hash = "";
+          setMessage("Google sign-in complete. Welcome to the casino floor.");
+          await loadTransactions(payload.token);
+        } catch (error) {
+          setMessage(error instanceof Error ? error.message : "Google sign-in failed.");
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
+
+      const savedToken = await AsyncStorage.getItem(TOKEN_KEY);
+      if (!savedToken) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const data = await apiFetch("/auth/me", {}, savedToken);
+        setToken(savedToken);
+        setUser(data.user);
+        setWallet(data.wallet);
+        await loadTransactions(savedToken);
+      } catch {
+        await AsyncStorage.removeItem(TOKEN_KEY);
+      } finally {
+        setLoading(false);
+      }
+    };
+    boot();
+  }, []);
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 1.04, duration: 900, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 900, useNativeDriver: true }),
+      ])
+    ).start();
+  }, [pulse]);
+
+  const authSubmit = async () => {
+    Keyboard.dismiss();
+    setBusy(true);
+    try {
+      const endpoint = authMode === "login" ? "/auth/login" : "/auth/register";
+      const payload = authMode === "login" ? { email, password } : { name, email, password, age_confirmed: ageConfirmed };
+      const data = await apiFetch(endpoint, { method: "POST", body: JSON.stringify(payload) }, null);
+      await applyAuth(data);
+      await loadTransactions(data.token);
+      setMessage(authMode === "login" ? "Welcome back to the casino floor." : "Account created with starter coins.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Authentication failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const googleLogin = async () => {
+    // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
+    const redirectUrl = Platform.OS === "web" && typeof window !== "undefined" ? window.location.origin : Linking.createURL("/");
+    await Linking.openURL(`https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`);
+  };
+
+  const logout = async () => {
+    try {
+      await apiFetch("/auth/logout", { method: "POST" });
+    } catch {}
+    await AsyncStorage.removeItem(TOKEN_KEY);
+    setToken(null);
+    setUser(null);
+    setWallet(null);
+    setTransactions([]);
+    setScreen("lobby");
+  };
+
+  const claimDaily = async () => {
+    setBusy(true);
+    try {
+      const data = await apiFetch("/wallet/daily-bonus", { method: "POST" });
+      setWallet(data.wallet);
+      setMessage(data.message);
+      await Haptics.notificationAsync(data.claimed ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+      await loadTransactions();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Daily bonus failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const spin = async () => {
+    if (spinning) return;
+    setSpinning(true);
+    setMessage("The mountain reels are spinning...");
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const spinTimer = setInterval(() => {
+      const pool = ["7", "BAR", "CROWN", "GEM", "CHERRY", "BELL"];
+      setReels([0, 1, 2].map(() => pool[Math.floor(Math.random() * pool.length)]));
+    }, 120);
+    try {
+      const data = await apiFetch("/game/slots/spin", {
+        method: "POST",
+        body: JSON.stringify({ bet_amount: Number(bet), currency }),
+      });
+      setTimeout(async () => {
+        clearInterval(spinTimer);
+        setReels(data.reels);
+        setWallet(data.wallet);
+        setMessage(data.message);
+        setSpinning(false);
+        await Haptics.notificationAsync(data.is_win ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+        await loadTransactions();
+      }, 1200);
+    } catch (error) {
+      clearInterval(spinTimer);
+      setSpinning(false);
+      setMessage(error instanceof Error ? error.message : "Spin failed.");
+    }
+  };
+
+  const packages = useMemo(
+    () => [
+      { id: "starter", name: "Starter Stack", gc: "25,000", sc: "1.00", label: "ENTRY" },
+      { id: "gold", name: "Gold Reserve", gc: "150,000", sc: "5.00", label: "POPULAR" },
+      { id: "royal", name: "Royal Vault", gc: "500,000", sc: "20.00", label: "VIP" },
+    ],
+    []
+  );
+
+  if (loading) {
+    return (
+      <LinearGradient colors={["#08080A", "#1A0707", "#08080A"]} style={styles.centerScreen}>
+        <ActivityIndicator color="#D4AF37" size="large" />
+        <Text style={styles.loadingText}>Opening Flat-Mountain Casino...</Text>
+      </LinearGradient>
+    );
+  }
+
+  if (!user || !wallet) {
+    return (
+      <SafeAreaView style={styles.safe}>
+        <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+          <LinearGradient colors={["#08080A", "#230808", "#08080A"]} style={styles.screen}>
+            <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.authWrap}>
+              <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.authScroll}>
+                <View style={styles.brandMark}>
+                  <MaterialCommunityIcons name="cards-diamond" size={34} color="#D4AF37" />
+                </View>
+                <Text style={styles.authKicker}>SOCIAL CASINO</Text>
+                <Text style={styles.authTitle}>Flat-Mountain</Text>
+                <Text style={styles.authSubtitle}>Luxury slots with Gold Coins and Sweeps Coins.</Text>
+
+                <View style={styles.authToggle}>
+                  <Pressable testID="login-toggle" onPress={() => setAuthMode("login")} style={[styles.toggleButton, authMode === "login" && styles.toggleActive]}>
+                    <Text style={[styles.toggleText, authMode === "login" && styles.toggleTextActive]}>Login</Text>
+                  </Pressable>
+                  <Pressable testID="register-toggle" onPress={() => setAuthMode("register")} style={[styles.toggleButton, authMode === "register" && styles.toggleActive]}>
+                    <Text style={[styles.toggleText, authMode === "register" && styles.toggleTextActive]}>Sign Up</Text>
+                  </Pressable>
+                </View>
+
+                {authMode === "register" && <CasinoInput label="Name" value={name} onChangeText={setName} />}
+                <CasinoInput label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+                <CasinoInput label="Password" value={password} onChangeText={setPassword} secureTextEntry />
+
+                {authMode === "register" && (
+                  <Pressable testID="age-confirm-toggle" onPress={() => setAgeConfirmed((v) => !v)} style={styles.ageRow}>
+                    <Ionicons name={ageConfirmed ? "checkbox" : "square-outline"} size={22} color="#D4AF37" />
+                    <Text style={styles.ageText}>I confirm I am eligible to play social casino games.</Text>
+                  </Pressable>
+                )}
+
+                <Pressable testID="auth-submit" disabled={busy} onPress={authSubmit} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, busy && styles.disabled]}>
+                  {busy ? <ActivityIndicator color="#08080A" /> : <Text style={styles.primaryButtonText}>{authMode === "login" ? "Enter Casino" : "Create Account"}</Text>}
+                </Pressable>
+
+                <Pressable testID="google-login" onPress={googleLogin} style={({ pressed }) => [styles.googleButton, pressed && styles.pressed]}>
+                  <Ionicons name="logo-google" size={20} color="#111" />
+                  <Text style={styles.googleText}>Continue with Google</Text>
+                </Pressable>
+
+                <Text style={styles.statusText}>{message}</Text>
+              </ScrollView>
+            </KeyboardAvoidingView>
+          </LinearGradient>
+        </TouchableWithoutFeedback>
+      </SafeAreaView>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-      <Image
-        source={require("../assets/images/app-image.png")}
-        style={styles.image}
+    <SafeAreaView style={styles.safe}>
+      <LinearGradient colors={["#08080A", "#140909", "#08080A"]} style={styles.screen}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.welcome}>Welcome back</Text>
+            <Text style={styles.playerName}>{user.name}</Text>
+          </View>
+          <Pressable testID="logout-button" onPress={logout} style={styles.iconButton}>
+            <Ionicons name="log-out-outline" size={22} color="#D4AF37" />
+          </Pressable>
+        </View>
+
+        <View style={styles.walletRow}>
+          <WalletPill label="Gold Coins" value={wallet.gold_coins.toLocaleString(undefined, { maximumFractionDigits: 0 })} color="#FFDF00" icon="ellipse" />
+          <WalletPill label="Sweeps Coins" value={wallet.sweeps_coins.toFixed(2)} color="#00E5FF" icon="diamond" />
+        </View>
+
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.content}>
+          {screen === "lobby" && (
+            <View>
+              <Animated.View style={[styles.heroCard, { transform: [{ scale: pulse }] }]}> 
+                <LinearGradient colors={["#2A1515", "#141419"]} style={styles.heroInner}>
+                  <Text style={styles.heroKicker}>DAILY BONUS</Text>
+                  <Text style={styles.heroTitle}>5,000 GC + 0.50 SC</Text>
+                  <Text style={styles.heroCopy}>Claim once per day and keep the reels alive.</Text>
+                  <Pressable testID="daily-bonus-button" disabled={busy} onPress={claimDaily} style={styles.heroButton}>
+                    <Text style={styles.heroButtonText}>{busy ? "Working..." : "Claim Bonus"}</Text>
+                  </Pressable>
+                </LinearGradient>
+              </Animated.View>
+
+              <SectionTitle title="Featured Game" />
+              <Pressable testID="open-slots" onPress={() => setScreen("slots")} style={({ pressed }) => [styles.gameCard, pressed && styles.pressed]}>
+                <View style={styles.gameIcon}>
+                  <MaterialCommunityIcons name="slot-machine" size={42} color="#D4AF37" />
+                </View>
+                <View style={styles.gameTextWrap}>
+                  <Text style={styles.gameTitle}>Flat-Mountain Slots</Text>
+                  <Text style={styles.gameCopy}>Server-powered spins, GC/SC wagering, premium Vegas feel.</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={22} color="#A1A1AA" />
+              </Pressable>
+              <Text style={styles.statusText}>{message}</Text>
+            </View>
+          )}
+
+          {screen === "slots" && (
+            <View>
+              <SectionTitle title="Flat-Mountain Slots" />
+              <View style={styles.slotCabinet}>
+                <Text style={styles.slotKicker}>{currency === "gc" ? "GOLD COIN MODE" : "SWEEPS COIN MODE"}</Text>
+                <View style={styles.reelRow}>
+                  {reels.map((reel, index) => (
+                    <View key={`${reel}-${index}`} style={styles.reelBox}>
+                      <Text style={styles.reelText}>{reel}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Text style={styles.slotMessage}>{message}</Text>
+              </View>
+
+              <View style={styles.currencySwitch}>
+                <Pressable testID="gc-switch" onPress={() => setCurrency("gc")} style={[styles.currencyButton, currency === "gc" && styles.currencyActiveGold]}>
+                  <Text style={[styles.currencyText, currency === "gc" && styles.currencyTextActive]}>GC</Text>
+                </Pressable>
+                <Pressable testID="sc-switch" onPress={() => setCurrency("sc")} style={[styles.currencyButton, currency === "sc" && styles.currencyActiveSweeps]}>
+                  <Text style={[styles.currencyText, currency === "sc" && styles.currencyTextActive]}>SC</Text>
+                </Pressable>
+              </View>
+
+              <View style={styles.betCard}>
+                <Text style={styles.inputLabel}>BET AMOUNT</Text>
+                <View style={styles.betRow}>
+                  <Pressable testID="bet-minus" onPress={() => setBet(String(Math.max(currency === "gc" ? 1 : 0.1, Number(bet) - (currency === "gc" ? 50 : 0.5))))} style={styles.betAdjust}>
+                    <Text style={styles.betAdjustText}>-</Text>
+                  </Pressable>
+                  <TextInput testID="bet-input" value={bet} onChangeText={setBet} keyboardType="decimal-pad" style={styles.betInput} />
+                  <Pressable testID="bet-plus" onPress={() => setBet(String(Number(bet) + (currency === "gc" ? 50 : 0.5)))} style={styles.betAdjust}>
+                    <Text style={styles.betAdjustText}>+</Text>
+                  </Pressable>
+                </View>
+                <Text style={styles.balanceHint}>Available: {currentBalance.toLocaleString()} {currency.toUpperCase()}</Text>
+              </View>
+
+              <Pressable testID="spin-button" disabled={spinning} onPress={spin} style={({ pressed }) => [styles.spinButton, pressed && styles.pressed, spinning && styles.disabled]}>
+                <Text style={styles.spinButtonText}>{spinning ? "SPINNING" : "SPIN"}</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {screen === "store" && (
+            <View>
+              <SectionTitle title="Coin Store" />
+              <Text style={styles.storeNote}>Gold Coin packages can include promotional Sweeps Coins bonuses. Purchase processing can be connected next.</Text>
+              {packages.map((pkg) => (
+                <View key={pkg.id} style={styles.packageCard}>
+                  <View>
+                    <Text style={styles.packageLabel}>{pkg.label}</Text>
+                    <Text style={styles.packageName}>{pkg.name}</Text>
+                    <Text style={styles.packageCopy}>{pkg.gc} GC + {pkg.sc} bonus SC</Text>
+                  </View>
+                  <View style={styles.packageBadge}>
+                    <Text style={styles.packageBadgeText}>VIEW</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {screen === "activity" && (
+            <View>
+              <SectionTitle title="Activity" />
+              {transactions.length === 0 ? <Text style={styles.storeNote}>No wallet activity yet.</Text> : transactions.map((tx) => (
+                <View key={tx.transaction_id} style={styles.transactionRow}>
+                  <View>
+                    <Text style={styles.transactionTitle}>{tx.note}</Text>
+                    <Text style={styles.transactionMeta}>{tx.type.replace("_", " ")} • {tx.currency.toUpperCase()}</Text>
+                  </View>
+                  <Text style={[styles.transactionAmount, tx.amount >= 0 ? styles.positive : styles.negative]}>{tx.amount >= 0 ? "+" : ""}{tx.amount}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {screen === "rules" && (
+            <View>
+              <SectionTitle title="Responsible Play" />
+              <RuleItem title="Social casino" body="Gold Coins are for entertainment play. Sweeps Coins are promotional credits." />
+              <RuleItem title="No direct SC purchase" body="Sweeps Coins are awarded through bonuses or promotions, not sold directly." />
+              <RuleItem title="Play safely" body="Set limits, take breaks, and only play where eligible." />
+              <RuleItem title="Audit trail" body="Wallet changes are recorded in your activity history." />
+            </View>
+          )}
+        </ScrollView>
+
+        <View style={styles.tabs}>
+          <Tab id="lobby" active={screen} icon="home" label="Lobby" onPress={setScreen} />
+          <Tab id="slots" active={screen} icon="sparkles" label="Slots" onPress={setScreen} />
+          <Tab id="store" active={screen} icon="wallet" label="Store" onPress={setScreen} />
+          <Tab id="activity" active={screen} icon="receipt" label="Activity" onPress={setScreen} />
+          <Tab id="rules" active={screen} icon="shield-checkmark" label="Rules" onPress={setScreen} />
+        </View>
+      </LinearGradient>
+    </SafeAreaView>
+  );
+}
+
+function CasinoInput(props: { label: string; value: string; onChangeText: (value: string) => void; secureTextEntry?: boolean; keyboardType?: "default" | "email-address"; autoCapitalize?: "none" | "sentences" }) {
+  return (
+    <View style={styles.inputWrap}>
+      <Text style={styles.inputLabel}>{props.label}</Text>
+      <TextInput
+        testID={`${props.label.toLowerCase()}-input`}
+        value={props.value}
+        onChangeText={props.onChangeText}
+        secureTextEntry={props.secureTextEntry}
+        keyboardType={props.keyboardType || "default"}
+        autoCapitalize={props.autoCapitalize || "sentences"}
+        placeholderTextColor="#5B5B66"
+        style={styles.input}
       />
     </View>
   );
 }
 
+function WalletPill({ label, value, color, icon }: { label: string; value: string; color: string; icon: "ellipse" | "diamond" }) {
+  return (
+    <View style={styles.walletPill}>
+      <Ionicons name={icon} size={16} color={color} />
+      <View>
+        <Text style={styles.walletLabel}>{label}</Text>
+        <Text style={[styles.walletValue, { color }]}>{value}</Text>
+      </View>
+    </View>
+  );
+}
+
+function SectionTitle({ title }: { title: string }) {
+  return <Text style={styles.sectionTitle}>{title}</Text>;
+}
+
+function RuleItem({ title, body }: { title: string; body: string }) {
+  return (
+    <View style={styles.ruleCard}>
+      <Text style={styles.ruleTitle}>{title}</Text>
+      <Text style={styles.ruleBody}>{body}</Text>
+    </View>
+  );
+}
+
+function Tab({ id, active, icon, label, onPress }: { id: "lobby" | "slots" | "store" | "activity" | "rules"; active: string; icon: keyof typeof Ionicons.glyphMap; label: string; onPress: (id: "lobby" | "slots" | "store" | "activity" | "rules") => void }) {
+  const selected = active === id;
+  return (
+    <Pressable testID={`tab-${id}`} onPress={() => onPress(id)} style={styles.tabButton}>
+      <Ionicons name={icon} size={21} color={selected ? "#D4AF37" : "#777783"} />
+      <Text style={[styles.tabText, selected && styles.tabActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: "#0c0c0c",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  image: {
-    width: "100%",
-    height: "100%",
-    resizeMode: "contain",
-  },
+  safe: { flex: 1, backgroundColor: "#08080A" },
+  screen: { flex: 1 },
+  centerScreen: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
+  loadingText: { color: "#D4AF37", fontWeight: "800", letterSpacing: 1 },
+  authWrap: { flex: 1 },
+  authScroll: { padding: 24, paddingTop: 64, paddingBottom: 40 },
+  brandMark: { width: 72, height: 72, borderRadius: 36, borderWidth: 1, borderColor: "rgba(212,175,55,0.35)", backgroundColor: "rgba(20,20,25,0.9)", alignItems: "center", justifyContent: "center", alignSelf: "center", marginBottom: 20 },
+  authKicker: { color: "#D4AF37", textAlign: "center", fontSize: 12, fontWeight: "900", letterSpacing: 4 },
+  authTitle: { color: "#FFFFFF", textAlign: "center", fontSize: 36, fontWeight: "900", marginTop: 8 },
+  authSubtitle: { color: "#A1A1AA", textAlign: "center", fontSize: 16, lineHeight: 23, marginTop: 10, marginBottom: 24 },
+  authToggle: { flexDirection: "row", backgroundColor: "#141419", borderRadius: 999, padding: 5, marginBottom: 18, borderWidth: 1, borderColor: "rgba(212,175,55,0.18)" },
+  toggleButton: { flex: 1, minHeight: 44, alignItems: "center", justifyContent: "center", borderRadius: 999 },
+  toggleActive: { backgroundColor: "#D4AF37" },
+  toggleText: { color: "#A1A1AA", fontWeight: "800" },
+  toggleTextActive: { color: "#08080A" },
+  inputWrap: { marginBottom: 14 },
+  inputLabel: { color: "#A1A1AA", fontSize: 12, fontWeight: "900", letterSpacing: 2, marginBottom: 8 },
+  input: { minHeight: 54, borderRadius: 16, backgroundColor: "#141419", borderWidth: 1, borderColor: "#27272A", color: "#FFFFFF", paddingHorizontal: 16, fontSize: 16 },
+  ageRow: { flexDirection: "row", alignItems: "center", gap: 10, marginVertical: 8, minHeight: 44 },
+  ageText: { color: "#A1A1AA", flex: 1, lineHeight: 20 },
+  primaryButton: { minHeight: 56, borderRadius: 999, backgroundColor: "#D4AF37", alignItems: "center", justifyContent: "center", marginTop: 14 },
+  primaryButtonText: { color: "#08080A", fontSize: 16, fontWeight: "900", letterSpacing: 1 },
+  googleButton: { minHeight: 54, borderRadius: 999, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 10, marginTop: 12 },
+  googleText: { color: "#111111", fontWeight: "900", fontSize: 15 },
+  statusText: { color: "#A1A1AA", textAlign: "center", marginTop: 18, lineHeight: 20 },
+  pressed: { opacity: 0.78, transform: [{ scale: 0.98 }] },
+  disabled: { opacity: 0.6 },
+  header: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  welcome: { color: "#A1A1AA", fontSize: 13, fontWeight: "700" },
+  playerName: { color: "#FFFFFF", fontSize: 22, fontWeight: "900", marginTop: 2 },
+  iconButton: { minWidth: 46, minHeight: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.2)" },
+  walletRow: { flexDirection: "row", gap: 10, paddingHorizontal: 20, paddingBottom: 14 },
+  walletPill: { flex: 1, minHeight: 62, borderRadius: 18, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.2)", padding: 12, flexDirection: "row", alignItems: "center", gap: 10 },
+  walletLabel: { color: "#A1A1AA", fontSize: 11, fontWeight: "800" },
+  walletValue: { fontSize: 16, fontWeight: "900", marginTop: 3 },
+  content: { paddingHorizontal: 20, paddingBottom: 112 },
+  heroCard: { borderRadius: 24, overflow: "hidden", marginTop: 8, marginBottom: 26, borderWidth: 1, borderColor: "rgba(212,175,55,0.32)" },
+  heroInner: { padding: 22 },
+  heroKicker: { color: "#D4AF37", fontSize: 12, fontWeight: "900", letterSpacing: 3 },
+  heroTitle: { color: "#FFFFFF", fontSize: 27, fontWeight: "900", marginTop: 8 },
+  heroCopy: { color: "#A1A1AA", fontSize: 15, lineHeight: 22, marginTop: 8, marginBottom: 18 },
+  heroButton: { alignSelf: "flex-start", backgroundColor: "#D4AF37", minHeight: 46, paddingHorizontal: 20, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  heroButtonText: { color: "#08080A", fontWeight: "900" },
+  sectionTitle: { color: "#FFFFFF", fontSize: 24, fontWeight: "900", marginBottom: 14 },
+  gameCard: { minHeight: 124, borderRadius: 22, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.22)", padding: 16, flexDirection: "row", alignItems: "center", gap: 14 },
+  gameIcon: { width: 72, height: 72, borderRadius: 20, backgroundColor: "#1F1F26", alignItems: "center", justifyContent: "center" },
+  gameTextWrap: { flex: 1 },
+  gameTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },
+  gameCopy: { color: "#A1A1AA", fontSize: 14, lineHeight: 20, marginTop: 5 },
+  slotCabinet: { borderRadius: 28, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.35)", padding: 18, alignItems: "center" },
+  slotKicker: { color: "#D4AF37", fontSize: 12, fontWeight: "900", letterSpacing: 3, marginBottom: 18 },
+  reelRow: { flexDirection: "row", gap: 10 },
+  reelBox: { width: 96, height: 118, borderRadius: 20, backgroundColor: "#F5F1E8", alignItems: "center", justifyContent: "center", borderWidth: 3, borderColor: "#D4AF37" },
+  reelText: { color: "#08080A", fontSize: 21, fontWeight: "900", textAlign: "center" },
+  slotMessage: { color: "#A1A1AA", textAlign: "center", marginTop: 18, lineHeight: 21 },
+  currencySwitch: { flexDirection: "row", backgroundColor: "#141419", borderRadius: 18, padding: 5, marginTop: 18, borderWidth: 1, borderColor: "rgba(212,175,55,0.16)" },
+  currencyButton: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: 14 },
+  currencyActiveGold: { backgroundColor: "#FFDF00" },
+  currencyActiveSweeps: { backgroundColor: "#00E5FF" },
+  currencyText: { color: "#A1A1AA", fontWeight: "900" },
+  currencyTextActive: { color: "#08080A" },
+  betCard: { marginTop: 16, backgroundColor: "#141419", borderRadius: 20, padding: 16, borderWidth: 1, borderColor: "rgba(212,175,55,0.18)" },
+  betRow: { flexDirection: "row", alignItems: "center", gap: 10 },
+  betAdjust: { width: 48, height: 48, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: "#1F1F26" },
+  betAdjustText: { color: "#D4AF37", fontSize: 24, fontWeight: "900" },
+  betInput: { flex: 1, height: 54, borderRadius: 16, borderWidth: 1, borderColor: "#27272A", color: "#FFFFFF", textAlign: "center", fontSize: 22, fontWeight: "900", backgroundColor: "#08080A" },
+  balanceHint: { color: "#A1A1AA", marginTop: 10, textAlign: "center" },
+  spinButton: { minHeight: 64, marginTop: 18, borderRadius: 999, backgroundColor: "#8B0000", borderWidth: 1, borderColor: "#D4AF37", alignItems: "center", justifyContent: "center" },
+  spinButtonText: { color: "#FFFFFF", fontSize: 22, fontWeight: "900", letterSpacing: 4 },
+  storeNote: { color: "#A1A1AA", lineHeight: 22, marginBottom: 16 },
+  packageCard: { minHeight: 96, borderRadius: 20, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.2)", padding: 16, marginBottom: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  packageLabel: { color: "#D4AF37", fontSize: 11, fontWeight: "900", letterSpacing: 2 },
+  packageName: { color: "#FFFFFF", fontSize: 18, fontWeight: "900", marginTop: 4 },
+  packageCopy: { color: "#A1A1AA", marginTop: 5 },
+  packageBadge: { backgroundColor: "#1F1F26", borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
+  packageBadgeText: { color: "#D4AF37", fontWeight: "900", fontSize: 12 },
+  transactionRow: { minHeight: 74, borderRadius: 18, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.14)", padding: 14, marginBottom: 10, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+  transactionTitle: { color: "#FFFFFF", fontWeight: "800", maxWidth: 230 },
+  transactionMeta: { color: "#A1A1AA", marginTop: 4, textTransform: "capitalize" },
+  transactionAmount: { fontWeight: "900", fontSize: 16 },
+  positive: { color: "#10B981" },
+  negative: { color: "#EF4444" },
+  ruleCard: { borderRadius: 18, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.18)", padding: 16, marginBottom: 12 },
+  ruleTitle: { color: "#FFFFFF", fontSize: 17, fontWeight: "900" },
+  ruleBody: { color: "#A1A1AA", lineHeight: 22, marginTop: 8 },
+  tabs: { position: "absolute", left: 12, right: 12, bottom: 12, minHeight: 72, borderRadius: 28, backgroundColor: "rgba(20,20,25,0.96)", borderWidth: 1, borderColor: "rgba(212,175,55,0.2)", flexDirection: "row", justifyContent: "space-around", alignItems: "center", paddingHorizontal: 6 },
+  tabButton: { minWidth: 58, minHeight: 58, alignItems: "center", justifyContent: "center", gap: 4 },
+  tabText: { color: "#777783", fontSize: 11, fontWeight: "800" },
+  tabActive: { color: "#D4AF37" },
 });
