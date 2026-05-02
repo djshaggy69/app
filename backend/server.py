@@ -437,12 +437,24 @@ def drift_fish(fish: dict) -> dict:
 
 def fishing_room_name(room_id: str) -> str:
     number = room_id.split("_")[-1] if "_" in room_id else "1"
-    return f"Gold Reef Table {number}"
+    if number.isdigit() and 1 <= int(number) <= 99:
+        return f"Gold Reef Table {number}"
+    return "Private Reef Table"
+
+
+def is_public_fishing_table(room: dict) -> bool:
+    suffix = room.get("room_id", "").split("_")[-1]
+    return room.get("room_id", "").startswith("reef_table_") and suffix.isdigit() and 1 <= int(suffix) <= 99
 
 
 async def ensure_fishing_room(room_id: str = "reef_table_1") -> dict:
     room = await db.fishing_rooms.find_one({"room_id": room_id}, {"_id": 0})
     if room:
+        original_players = room.get("players", [])
+        fresh_players = cleanup_fishing_players(original_players)
+        if fresh_players != original_players:
+            room["players"] = fresh_players
+            await db.fishing_rooms.update_one({"room_id": room_id}, {"$set": {"players": fresh_players, "updated_at": now_iso()}})
         if "max_players" not in room:
             room["max_players"] = 4
             await db.fishing_rooms.update_one({"room_id": room_id}, {"$set": {"max_players": 4}})
@@ -463,7 +475,22 @@ async def ensure_fishing_room(room_id: str = "reef_table_1") -> dict:
 
 
 async def ensure_fishing_tables() -> list[dict]:
-    return [await ensure_fishing_room(f"reef_table_{index}") for index in range(1, 13)]
+    base_rooms = [await ensure_fishing_room(f"reef_table_{index}") for index in range(1, 13)]
+    all_rooms_raw = await db.fishing_rooms.find({"room_id": {"$regex": "^reef_table_"}}, {"_id": 0}).to_list(100)
+    all_rooms = [room for room in all_rooms_raw if is_public_fishing_table(room)]
+    room_numbers = []
+    for room in all_rooms:
+        suffix = room.get("room_id", "").split("_")[-1]
+        if suffix.isdigit():
+            room_numbers.append(int(suffix))
+    open_rooms = [room for room in all_rooms if len(room.get("players", [])) < int(room.get("max_players", 4))]
+    next_number = max(room_numbers or [12]) + 1
+    while len(open_rooms) < 4:
+        new_room = await ensure_fishing_room(f"reef_table_{next_number}")
+        all_rooms.append(new_room)
+        open_rooms.append(new_room)
+        next_number += 1
+    return all_rooms or base_rooms
 
 
 def sort_fishing_tables(rooms: list[dict]) -> list[dict]:
@@ -481,6 +508,21 @@ def build_seat_map(players: list[dict], max_players: int = 4) -> list[dict]:
         player = players[index] if index < len(players) else None
         seats.append({"seat": index + 1, "occupied": bool(player), "player": player})
     return seats
+
+
+def cleanup_fishing_players(players: list[dict]) -> list[dict]:
+    fresh = []
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=20)
+    for player in players:
+        try:
+            seen = datetime.fromisoformat(player.get("last_seen", ""))
+            if seen.tzinfo is None:
+                seen = seen.replace(tzinfo=timezone.utc)
+            if seen >= cutoff:
+                fresh.append(player)
+        except Exception:
+            continue
+    return fresh
 
 
 def table_summary(room: dict) -> dict:
@@ -1177,7 +1219,8 @@ async def join_fishing_room(input_data: FishingJoinRequest | None = Body(default
     if target_room_id:
         room = await ensure_fishing_room(target_room_id)
     else:
-        rooms = sort_fishing_tables(await db.fishing_rooms.find({"room_id": {"$regex": "^reef_table_"}}, {"_id": 0}).to_list(50))
+        rooms_raw = await db.fishing_rooms.find({"room_id": {"$regex": "^reef_table_"}}, {"_id": 0}).to_list(80)
+        rooms = sort_fishing_tables([room for room in rooms_raw if is_public_fishing_table(room)])
         room = next((candidate for candidate in rooms if len(candidate.get("players", [])) < int(candidate.get("max_players", 4))), None)
         if not room:
             raise HTTPException(status_code=409, detail="All fishing tables are full. Try again soon.")

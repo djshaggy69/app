@@ -1287,11 +1287,15 @@ function FullScreenFishingGame({
         </View>
 
         <View style={styles.fishingArena}>
-          <LinearGradient colors={["rgba(0,229,255,0.20)", "rgba(0,31,66,0.05)"]} style={styles.waterGlow} />
-          <View style={styles.seaFloor} />
+          <FishingReefBackdrop />
           {(room?.fish || []).map((fish) => (
             <FishTarget key={fish.fish_id} fish={fish} busy={busy} hitState={hitState} onPress={() => shootFish(fish.fish_id)} />
           ))}
+          <View style={styles.fishingCrosshair}>
+            <View style={styles.crosshairRing} />
+            <View style={styles.crosshairVertical} />
+            <View style={styles.crosshairHorizontal} />
+          </View>
           {!room && <ActivityIndicator color="#00E5FF" size="large" style={styles.fishingLoader} />}
           {celebration && <CelebrationOverlay celebration={celebration} scale={celebrateScale} opacity={celebrateOpacity} />}
           <View style={styles.fishingMessagePlate}>
@@ -1333,18 +1337,67 @@ function FullScreenFishingGame({
   );
 }
 
+function FishingReefBackdrop() {
+  return (
+    <View style={StyleSheet.absoluteFillObject}>
+      <LinearGradient colors={["#082B5F", "#077E8F", "#0A4D5D", "#07172F"]} style={styles.reefWaterLayer} />
+      <View style={styles.lightRayOne} />
+      <View style={styles.lightRayTwo} />
+      <View style={styles.shipwreckBody} />
+      <View style={styles.shipwreckMast} />
+      <TreasureChest />
+      <CoralCluster side="left" />
+      <CoralCluster side="right" />
+      <View style={styles.bubbleTrailA}>{[0, 1, 2, 3].map((i) => <View key={i} style={[styles.bubbleDot, { left: i * 17, top: 42 - i * 12, opacity: 0.28 + i * 0.12 }]} />)}</View>
+      <View style={styles.bubbleTrailB}>{[0, 1, 2, 3, 4].map((i) => <View key={i} style={[styles.bubbleDotSmall, { left: i * 14, top: i * 9, opacity: 0.25 + i * 0.08 }]} />)}</View>
+      <View style={styles.seaFloor} />
+    </View>
+  );
+}
+
+function TreasureChest() {
+  return (
+    <View style={styles.treasureChestWrap}>
+      <LinearGradient colors={["#FFD700", "#B45A00"]} style={styles.chestLid} />
+      <LinearGradient colors={["#8B3E00", "#3B1600"]} style={styles.chestBase}>
+        <View style={styles.chestLock} />
+      </LinearGradient>
+      <Text style={styles.chestText}>JACKPOT</Text>
+    </View>
+  );
+}
+
+function CoralCluster({ side }: { side: "left" | "right" }) {
+  return (
+    <View style={[styles.coralCluster, side === "left" ? styles.coralLeft : styles.coralRight]}>
+      <View style={[styles.coralStem, { backgroundColor: "#FF4F8B", height: 86, left: 10 }]} />
+      <View style={[styles.coralStem, { backgroundColor: "#9B5CFF", height: 64, left: 34, transform: [{ rotate: "18deg" }] }]} />
+      <View style={[styles.coralStem, { backgroundColor: "#35D07F", height: 76, left: 58, transform: [{ rotate: "-16deg" }] }]} />
+      <View style={styles.anemoneOne} />
+      <View style={styles.anemoneTwo} />
+    </View>
+  );
+}
+
 function FishTarget({ fish, busy, hitState, onPress }: { fish: FishingFish; busy: boolean; hitState: { fishId: string; hit: boolean } | null; onPress: () => void }) {
   const active = hitState?.fishId === fish.fish_id;
+  const fishIcon = fish.type === "turtle" ? "turtle" : fish.type === "whale" ? "fishbowl" : fish.type === "shark" ? "shark-fin" : "fish";
   return (
     <Pressable
       testID={`fish-${fish.fish_id}`}
       disabled={busy}
       onPress={onPress}
-      style={[styles.fishTarget, { left: `${fish.x}%`, top: `${fish.y}%`, width: fish.size, height: fish.size, transform: [{ translateX: -fish.size / 2 }, { scaleX: fish.direction >= 0 ? 1 : -1 }, { scale: active ? 1.22 : 1 }] }]}
+      style={[styles.fishTarget, { left: `${fish.x}%`, top: `${fish.y}%`, width: fish.size, height: fish.size, transform: [{ translateX: -fish.size / 2 }, { scale: active ? 1.22 : 1 }] }]}
     >
-      <LinearGradient colors={[fish.color, "#061B2D"]} style={[styles.fishBody, active && (hitState?.hit ? styles.fishHit : styles.fishMiss)]}>
-        <MaterialCommunityIcons name={fish.type === "turtle" ? "turtle" : fish.type === "whale" ? "fishbowl" : "fish"} size={Math.max(28, fish.size * 0.58)} color="#FFFFFF" />
+      <View style={[styles.fishGlow, { backgroundColor: fish.color }]} />
+      <View style={[styles.fishTail, { borderRightColor: fish.color }]} />
+      <LinearGradient colors={["#FFFFFF", fish.color, "#061B2D"]} style={[styles.fishBody, active && (hitState?.hit ? styles.fishHit : styles.fishMiss)]}>
+        <View style={styles.fishStripeOne} />
+        <View style={styles.fishStripeTwo} />
+        <MaterialCommunityIcons name={fishIcon as keyof typeof MaterialCommunityIcons.glyphMap} size={Math.max(30, fish.size * 0.58)} color="#FFFFFF" />
+        <View style={styles.fishEye} />
       </LinearGradient>
+      {active && <View style={[styles.impactBurst, hitState?.hit ? styles.impactBurstHit : styles.impactBurstMiss]} />}
       <View style={styles.fishMultiplierBadge}><Text style={styles.fishMultiplierText}>{fish.multiplier}x</Text></View>
     </Pressable>
   );
@@ -1796,17 +1849,48 @@ const styles = StyleSheet.create({
   fishingJackpotLabel: { color: "#FFD700", fontSize: 8, fontWeight: "900", letterSpacing: 1.2 },
   fishingJackpotValue: { color: "#FFFFFF", fontSize: 15, fontWeight: "900" },
   fishingArena: { flex: 1, minHeight: 420, borderRadius: 24, backgroundColor: "rgba(0,31,66,0.72)", borderWidth: 3, borderColor: "#00E5FF", overflow: "hidden", shadowColor: "#00E5FF", shadowOpacity: 0.35, shadowRadius: 18 },
-  waterGlow: { ...StyleSheet.absoluteFillObject },
-  seaFloor: { position: "absolute", left: -20, right: -20, bottom: -18, height: 76, borderTopLeftRadius: 80, borderTopRightRadius: 80, backgroundColor: "rgba(255,184,77,0.42)" },
+  reefWaterLayer: { ...StyleSheet.absoluteFillObject },
+  lightRayOne: { position: "absolute", width: 86, height: 560, top: -80, left: 58, backgroundColor: "rgba(188,255,255,0.16)", transform: [{ rotate: "18deg" }], borderRadius: 60 },
+  lightRayTwo: { position: "absolute", width: 58, height: 500, top: -40, right: 70, backgroundColor: "rgba(188,255,255,0.10)", transform: [{ rotate: "-20deg" }], borderRadius: 50 },
+  shipwreckBody: { position: "absolute", left: -36, top: 148, width: 148, height: 44, borderRadius: 18, backgroundColor: "rgba(62,34,16,0.48)", transform: [{ rotate: "-24deg" }], borderWidth: 1, borderColor: "rgba(255,217,127,0.20)" },
+  shipwreckMast: { position: "absolute", left: 74, top: 96, width: 7, height: 118, borderRadius: 5, backgroundColor: "rgba(97,55,26,0.56)", transform: [{ rotate: "-26deg" }] },
+  treasureChestWrap: { position: "absolute", top: 34, alignSelf: "center", width: 102, height: 82, alignItems: "center" },
+  chestLid: { width: 84, height: 30, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 2, borderColor: "#FFECA6" },
+  chestBase: { width: 98, height: 42, borderRadius: 10, borderWidth: 2, borderColor: "#FFECA6", alignItems: "center", justifyContent: "center" },
+  chestLock: { width: 16, height: 20, borderRadius: 5, backgroundColor: "#FFD700", borderWidth: 1, borderColor: "#5A2600" },
+  chestText: { color: "#FFD700", fontSize: 10, fontWeight: "900", textShadowColor: "#000", textShadowRadius: 4, marginTop: 2 },
+  coralCluster: { position: "absolute", bottom: -8, width: 112, height: 112 },
+  coralLeft: { left: -8 },
+  coralRight: { right: -12, transform: [{ scaleX: -1 }] },
+  coralStem: { position: "absolute", bottom: 18, width: 13, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.28)" },
+  anemoneOne: { position: "absolute", bottom: 10, left: 12, width: 54, height: 36, borderRadius: 24, backgroundColor: "rgba(255,79,139,0.62)" },
+  anemoneTwo: { position: "absolute", bottom: 4, left: 48, width: 58, height: 42, borderRadius: 28, backgroundColor: "rgba(53,208,127,0.52)" },
+  bubbleTrailA: { position: "absolute", left: 42, top: 72, width: 100, height: 90 },
+  bubbleTrailB: { position: "absolute", right: 54, top: 170, width: 100, height: 100 },
+  bubbleDot: { position: "absolute", width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.72)", backgroundColor: "rgba(124,255,250,0.18)" },
+  bubbleDotSmall: { position: "absolute", width: 10, height: 10, borderRadius: 5, borderWidth: 1, borderColor: "rgba(255,255,255,0.62)", backgroundColor: "rgba(124,255,250,0.14)" },
+  seaFloor: { position: "absolute", left: -20, right: -20, bottom: -18, height: 88, borderTopLeftRadius: 110, borderTopRightRadius: 110, backgroundColor: "rgba(255,184,77,0.46)", borderTopWidth: 2, borderColor: "rgba(255,236,166,0.35)" },
   fishingLoader: { marginTop: 160 },
   fishTarget: { position: "absolute", alignItems: "center", justifyContent: "center" },
-  fishBody: { width: "100%", height: "100%", borderRadius: 999, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.65)" },
-  fishHit: { borderColor: "#FFD700", transform: [{ scale: 1.05 }] },
+  fishGlow: { position: "absolute", width: "125%", height: "125%", borderRadius: 999, opacity: 0.24, shadowOpacity: 0.9, shadowRadius: 12 },
+  fishTail: { position: "absolute", left: -8, width: 0, height: 0, borderTopWidth: 14, borderBottomWidth: 14, borderRightWidth: 22, borderTopColor: "transparent", borderBottomColor: "transparent" },
+  fishBody: { width: "100%", height: "82%", borderRadius: 999, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.82)", shadowColor: "#FFFFFF", shadowOpacity: 0.45, shadowRadius: 8 },
+  fishStripeOne: { position: "absolute", left: "26%", width: 7, height: "62%", borderRadius: 5, backgroundColor: "rgba(255,255,255,0.28)", transform: [{ rotate: "18deg" }] },
+  fishStripeTwo: { position: "absolute", right: "24%", width: 6, height: "48%", borderRadius: 5, backgroundColor: "rgba(255,255,255,0.20)", transform: [{ rotate: "-18deg" }] },
+  fishEye: { position: "absolute", right: "20%", top: "24%", width: 8, height: 8, borderRadius: 4, backgroundColor: "#FFFFFF", borderWidth: 2, borderColor: "#07172F" },
+  fishHit: { borderColor: "#FFD700", transform: [{ scale: 1.08 }] },
   fishMiss: { opacity: 0.55 },
+  impactBurst: { position: "absolute", width: 86, height: 86, borderRadius: 43, borderWidth: 4, opacity: 0.85 },
+  impactBurstHit: { borderColor: "#FFD700", backgroundColor: "rgba(255,215,0,0.20)" },
+  impactBurstMiss: { borderColor: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.10)" },
   fishMultiplierBadge: { position: "absolute", bottom: -10, minWidth: 34, borderRadius: 999, backgroundColor: "rgba(4,14,31,0.9)", borderWidth: 1, borderColor: "#FFD700", paddingHorizontal: 5, paddingVertical: 2 },
   fishMultiplierText: { color: "#FFD700", fontSize: 10, fontWeight: "900", textAlign: "center" },
   fishingMessagePlate: { position: "absolute", left: 14, right: 14, bottom: 14, minHeight: 44, borderRadius: 16, backgroundColor: "rgba(4,14,31,0.84)", borderWidth: 1, borderColor: "rgba(124,255,250,0.4)", alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
   fishingMessageText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900", textAlign: "center" },
+  fishingCrosshair: { position: "absolute", alignSelf: "center", bottom: 88, width: 58, height: 58, alignItems: "center", justifyContent: "center", opacity: 0.86 },
+  crosshairRing: { width: 46, height: 46, borderRadius: 23, borderWidth: 3, borderColor: "rgba(255,255,255,0.84)" },
+  crosshairVertical: { position: "absolute", width: 3, height: 58, backgroundColor: "rgba(255,255,255,0.84)" },
+  crosshairHorizontal: { position: "absolute", width: 58, height: 3, backgroundColor: "rgba(255,255,255,0.84)" },
   fishingLeaderboard: { minHeight: 84, marginTop: 8, borderRadius: 18, backgroundColor: "rgba(4,14,31,0.82)", borderWidth: 1, borderColor: "rgba(124,255,250,0.2)", padding: 10 },
   fishingSectionLabel: { color: "#7CFFFA", fontWeight: "900", fontSize: 11, letterSpacing: 1.4, marginBottom: 7 },
   playerChipsRow: { gap: 8, paddingRight: 8 },
