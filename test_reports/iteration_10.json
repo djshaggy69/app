@@ -1,0 +1,80 @@
+{
+  "summary": "Tested Fishing Royale Live backend + mobile web integration. Core auth/daily/slots regressions passed, but fishing shared-room visibility has a backend logic defect and fishing UI entry could not be validated after 3 Playwright attempts.",
+  "backend_issues": {
+    "critical": [
+      {
+        "endpoint": "/api/game/fishing/room/{room_id}",
+        "issue": "Players are capped to top 8 in `upsert_fishing_player` (`sorted(... )[:8]`), so newly joined users can disappear from room payload under load; violates 'keeps player visible' expectation.",
+        "priority": "CRITICAL"
+      },
+      {
+        "endpoint": "/api/game/fishing/shoot",
+        "issue": "Shooter can be missing from `room.players` in shoot response when room is crowded due to same top-8 truncation logic.",
+        "priority": "HIGH"
+      }
+    ],
+    "minor": []
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "Fishing game lobby card navigation",
+        "issue": "`open-fishing` tap did not reach fishing screen in 3 Playwright attempts (timeout waiting for `fishing-back`); flow repeatedly ended on Store screen screenshot.",
+        "testID": "open-fishing",
+        "priority": "HIGH"
+      }
+    ],
+    "integration_issues": [
+      {
+        "flow": "Lobby -> Fishing Royale Live -> fishing scene render",
+        "issue": "Could not complete automation validation after 3 selector attempts per loop-prevention rule; requires manual verification/retest after backend player-list fix.",
+        "affected_testIDs": [
+          "open-fishing",
+          "fishing-back",
+          "fishing-message"
+        ]
+      }
+    ],
+    "design_issues": [],
+    "react_native_issues": [
+      {
+        "component": "Expo web runtime",
+        "issue": "Non-blocking warnings persist: `shadow*` deprecation and `useNativeDriver` fallback warning on web."
+      }
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/test_fishing_game.py",
+    "/app/backend/tests/test_casino_api.py",
+    "/app/backend/tests/test_daily_bonus_slot_upgrade.py",
+    "/app/test_reports/pytest/pytest_results_iteration10_fishing.xml",
+    "/app/test_reports/pytest/pytest_results_iteration10_casino.xml",
+    "/app/test_reports/pytest/pytest_results_iteration10_daily_slot.xml",
+    "/app/test_reports/ui_iteration_assets/ui_iteration10_initial_load.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration10_failure_2.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration10_failure_3.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration10_nonfishing_regression.jpeg"
+  ],
+  "action_items": [
+    "Backend: remove/relax hard top-8 truncation in fishing player upsert/response so joining user and shooter always stay visible in room payload.",
+    "Frontend/Integration: re-verify lobby fishing card navigation and fish-tap flow after backend fix; add deterministic UI state check when entering fishing mode.",
+    "QA: ensure pytest env uses preview URL env var so suites do not silently skip in CI shells without exported EXPO_* vars."
+  ],
+  "critical_code_review_comments": [
+    "`/app/backend/server.py` function `upsert_fishing_player` truncates players list to 8, causing state inconsistency for live-room presence requirements.",
+    "`/app/frontend/app/index.tsx` remains very large (>700 lines), which increases regression risk for game-mode UI interactions."
+  ],
+  "updated_files": [
+    "/app/backend/tests/test_fishing_game.py",
+    "/app/test_reports/iteration_10.json"
+  ],
+  "success_rate": {
+    "backend": "86.7% (13/15 passed)",
+    "frontend": "60% (non-fishing auth/daily/slots/logout passed; fishing entry/tap flow blocked in automation)"
+  },
+  "seed_data_creation": "Created multiple TEST users via /api/auth/register during iteration 10 (fish.* and test.iter10* emails).",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Playwright fishing entry failed 3 times on `fishing-back` wait after tapping `open-fishing`; stopped per loop-prevention policy. Backend regression clearly reproduces player disappearance in crowded fishing room due top-8 cap.",
+  "rca_of_issue": "RCA: `upsert_fishing_player` sorts then truncates room players to 8 (`[:8]`). In a shared persistent room with many prior players, new joiners/shooters are dropped from API responses. Repro: register user A and B, both join reef_lobby_1, fetch room as A -> either A/B can be missing when list already crowded; shoot response may also omit shooter. Mitigation: keep full player roster server-side (or guarantee current user inclusion before truncation for leaderboard-only display), and separate leaderboard slice from membership state."
+}

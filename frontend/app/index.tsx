@@ -25,7 +25,7 @@ import {
 type Wallet = { user_id: string; gold_coins: number; sweeps_coins: number; updated_at: string };
 type User = { user_id: string; email: string; name: string; picture?: string | null; provider: string; role: "player" | "admin"; created_at: string };
 type AuthPayload = { token: string; user: User; wallet: Wallet };
-type AppScreen = "lobby" | "slots" | "store" | "redeem" | "activity" | "rules" | "admin";
+type AppScreen = "lobby" | "slots" | "fishing" | "store" | "redeem" | "activity" | "rules" | "admin";
 type Transaction = {
   transaction_id: string;
   type: string;
@@ -58,6 +58,9 @@ type WinningLine = { line: number; pattern: number[]; symbol: string; matches: n
 type SlotSpinResult = { reels: string[]; grid: string[][]; winning_lines: WinningLine[]; total_bet: number; line_count: number; jackpot_meter: number; spin_type: "paid" | "free"; bonus_triggered: boolean; free_spins_awarded: number; free_spins_remaining: number; bonus_multiplier: number; win_amount: number; is_win: boolean; is_jackpot: boolean; message: string; wallet: Wallet };
 type SlotBonusStatus = { free_spins_remaining: number; bonus_multiplier: number; currency?: "gc" | "sc" | null; total_bet?: number | null };
 type Celebration = { title: string; subtitle: string; type: "win" | "big" | "bonus" | "jackpot" } | null;
+type FishingFish = { fish_id: string; type: string; name: string; multiplier: number; difficulty: number; color: string; size: number; x: number; y: number; direction: number; speed: number };
+type FishingPlayer = { user_id: string; name: string; score: number; shots: number; hits: number; last_seen: string };
+type FishingRoom = { room_id: string; name: string; status: "open" | "closed"; fish: FishingFish[]; players: FishingPlayer[]; jackpot_meter: number; server_time: string; wallet: Wallet };
 type AdminSummary = {
   users: number;
   pending_redemptions: number;
@@ -151,6 +154,11 @@ export default function Index() {
   const [spinning, setSpinning] = useState(false);
   const [autoSpin, setAutoSpin] = useState(false);
   const [turboMode, setTurboMode] = useState(false);
+  const [fishingRoom, setFishingRoom] = useState<FishingRoom | null>(null);
+  const [fishingBet, setFishingBet] = useState("25");
+  const [fishingBusy, setFishingBusy] = useState(false);
+  const [fishingMessage, setFishingMessage] = useState("Join the live reef and fire at high-value fish.");
+  const [fishingHit, setFishingHit] = useState<{ fishId: string; hit: boolean } | null>(null);
   const [dailyReady, setDailyReady] = useState(true);
   const [dailyNext, setDailyNext] = useState<string | null>(null);
   const [packages, setPackages] = useState<CoinPackage[]>([]);
@@ -256,6 +264,26 @@ export default function Index() {
       setBonusMultiplier(1);
       setBonusCurrency(null);
     }
+  };
+
+  const joinFishingRoom = async (authToken = token) => {
+    if (!authToken) return;
+    try {
+      const data: FishingRoom = await apiFetch("/game/fishing/join", { method: "POST" }, authToken);
+      setFishingRoom(data);
+      setWallet(data.wallet);
+    } catch (error) {
+      setFishingMessage(error instanceof Error ? error.message : "Fishing room failed to load.");
+    }
+  };
+
+  const refreshFishingRoom = async () => {
+    if (!token || !fishingRoom?.room_id) return;
+    try {
+      const data: FishingRoom = await apiFetch(`/game/fishing/room/${fishingRoom.room_id}`);
+      setFishingRoom(data);
+      setWallet(data.wallet);
+    } catch {}
   };
 
   const loadRedemptions = async () => {
@@ -537,6 +565,35 @@ export default function Index() {
     }
   };
 
+  const shootFish = async (fishId: string) => {
+    if (fishingBusy || !fishingRoom) return;
+    setFishingBusy(true);
+    setFishingHit({ fishId, hit: false });
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const data = await apiFetch("/game/fishing/shoot", {
+        method: "POST",
+        body: JSON.stringify({ room_id: fishingRoom.room_id, fish_id: fishId, bet_amount: Number(fishingBet), currency }),
+      });
+      setFishingRoom(data.room);
+      setWallet(data.wallet);
+      setFishingMessage(data.message);
+      setFishingHit({ fishId, hit: data.hit });
+      if (data.hit) {
+        showCelebration({ title: "CATCH!", subtitle: `+${data.win_amount.toLocaleString()} ${currency.toUpperCase()}`, type: data.win_amount >= Number(fishingBet) * 5 ? "big" : "win" });
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      } else {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      }
+      await loadTransactions();
+    } catch (error) {
+      setFishingMessage(error instanceof Error ? error.message : "Shot failed.");
+    } finally {
+      setTimeout(() => setFishingHit(null), 800);
+      setFishingBusy(false);
+    }
+  };
+
   useEffect(() => {
     if (screen !== "slots" || !autoSpin || spinning) return undefined;
     const delay = turboMode ? 650 : 1400;
@@ -545,6 +602,13 @@ export default function Index() {
     }, delay);
     return () => clearTimeout(timer);
   }, [screen, autoSpin, spinning, turboMode, wallet?.gold_coins, wallet?.sweeps_coins]);
+
+  useEffect(() => {
+    if (screen !== "fishing" || !token) return undefined;
+    joinFishingRoom();
+    const timer = setInterval(() => refreshFishingRoom(), 1600);
+    return () => clearInterval(timer);
+  }, [screen, token, fishingRoom?.room_id]);
 
   const buyPackage = async (packageId: string) => {
     setBusy(true);
@@ -713,6 +777,27 @@ export default function Index() {
     );
   }
 
+  if (screen === "fishing") {
+    return (
+      <FullScreenFishingGame
+        wallet={wallet}
+        room={fishingRoom}
+        currency={currency}
+        setCurrency={setCurrency}
+        bet={fishingBet}
+        setBet={setFishingBet}
+        busy={fishingBusy}
+        message={fishingMessage}
+        hitState={fishingHit}
+        shootFish={shootFish}
+        celebration={celebration}
+        celebrateScale={celebrateScale}
+        celebrateOpacity={celebrateOpacity}
+        onBack={() => setScreen("lobby")}
+      />
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe}>
       <LinearGradient colors={["#08080A", "#140909", "#08080A"]} style={styles.screen}>
@@ -753,6 +838,16 @@ export default function Index() {
                 <View style={styles.gameTextWrap}>
                   <Text style={styles.gameTitle}>Gold Mine Royale</Text>
                   <Text style={styles.gameCopy}>Open the dedicated full-screen mountain slot.</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={22} color="#A1A1AA" />
+              </Pressable>
+              <Pressable testID="open-fishing" onPress={() => setScreen("fishing")} style={({ pressed }) => [styles.gameCard, styles.gameCardSpacing, pressed && styles.pressed]}>
+                <View style={styles.gameIcon}>
+                  <MaterialCommunityIcons name="fish" size={42} color="#00E5FF" />
+                </View>
+                <View style={styles.gameTextWrap}>
+                  <Text style={styles.gameTitle}>Fishing Royale Live</Text>
+                  <Text style={styles.gameCopy}>Shared live reef room, cannon shots, moving fish, leaderboard.</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={22} color="#A1A1AA" />
               </Pressable>
@@ -1042,6 +1137,128 @@ function RuleItem({ title, body }: { title: string; body: string }) {
       <Text style={styles.ruleTitle}>{title}</Text>
       <Text style={styles.ruleBody}>{body}</Text>
     </View>
+  );
+}
+
+function FullScreenFishingGame({
+  wallet,
+  room,
+  currency,
+  setCurrency,
+  bet,
+  setBet,
+  busy,
+  message,
+  hitState,
+  shootFish,
+  celebration,
+  celebrateScale,
+  celebrateOpacity,
+  onBack,
+}: {
+  wallet: Wallet;
+  room: FishingRoom | null;
+  currency: "gc" | "sc";
+  setCurrency: (value: "gc" | "sc") => void;
+  bet: string;
+  setBet: (value: string) => void;
+  busy: boolean;
+  message: string;
+  hitState: { fishId: string; hit: boolean } | null;
+  shootFish: (fishId: string) => void;
+  celebration: Celebration;
+  celebrateScale: Animated.Value;
+  celebrateOpacity: Animated.Value;
+  onBack: () => void;
+}) {
+  const insets = useSafeAreaInsets();
+  const currentBalance = currency === "gc" ? wallet.gold_coins : wallet.sweeps_coins;
+  return (
+    <SafeAreaView style={styles.fishingSafe}>
+      <LinearGradient colors={["#041B3D", "#063B61", "#072D45", "#03111F"]} style={[styles.fishingScreen, { paddingTop: Math.max(insets.top + 8, 24), paddingBottom: Math.max(insets.bottom + 8, 14) }] }>
+        <View style={styles.bubbleOne} />
+        <View style={styles.bubbleTwo} />
+        <View style={styles.fishingTopBar}>
+          <Pressable testID="fishing-back" onPress={onBack} style={styles.roundGlassButton}>
+            <Ionicons name="chevron-back" size={24} color="#BFFBFF" />
+          </Pressable>
+          <View style={styles.fishingTitleWrap}>
+            <Text style={styles.fishingTitle}>Fishing Royale</Text>
+            <Text style={styles.fishingSubtitle}>{room?.name || "Joining live reef..."}</Text>
+          </View>
+          <View style={styles.liveBadge}>
+            <View style={styles.liveDot} />
+            <Text style={styles.liveText}>LIVE</Text>
+          </View>
+        </View>
+
+        <View style={styles.fishingWalletRow}>
+          <View style={styles.fishingWalletPill}><Ionicons name="ellipse" size={13} color="#FFD700" /><Text style={styles.fishingWalletText}>{wallet.gold_coins.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text></View>
+          <View style={styles.fishingWalletPill}><Ionicons name="diamond" size={15} color="#00E5FF" /><Text style={styles.fishingWalletText}>{wallet.sweeps_coins.toFixed(2)}</Text></View>
+          <View style={styles.fishingJackpot}><Text style={styles.fishingJackpotLabel}>REEF POT</Text><Text style={styles.fishingJackpotValue}>{(room?.jackpot_meter || 50000).toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text></View>
+        </View>
+
+        <View style={styles.fishingArena}>
+          <LinearGradient colors={["rgba(0,229,255,0.20)", "rgba(0,31,66,0.05)"]} style={styles.waterGlow} />
+          <View style={styles.seaFloor} />
+          {(room?.fish || []).map((fish) => (
+            <FishTarget key={fish.fish_id} fish={fish} busy={busy} hitState={hitState} onPress={() => shootFish(fish.fish_id)} />
+          ))}
+          {!room && <ActivityIndicator color="#00E5FF" size="large" style={styles.fishingLoader} />}
+          {celebration && <CelebrationOverlay celebration={celebration} scale={celebrateScale} opacity={celebrateOpacity} />}
+          <View style={styles.fishingMessagePlate}>
+            <Text testID="fishing-message" style={styles.fishingMessageText}>{message}</Text>
+          </View>
+        </View>
+
+        <View style={styles.fishingLeaderboard}>
+          <Text style={styles.fishingSectionLabel}>LIVE CREW</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.playerChipsRow}>
+            {(room?.players || []).map((player, index) => (
+              <View key={player.user_id} style={styles.playerChip}>
+                <Text style={styles.playerRank}>#{index + 1}</Text>
+                <Text style={styles.playerNameMini} numberOfLines={1}>{player.name}</Text>
+                <Text style={styles.playerScoreMini}>{player.score.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+
+        <View style={styles.fishingControls}>
+          <View style={styles.fishingCurrencySwitch}>
+            <Pressable testID="fishing-gc" onPress={() => setCurrency("gc")} style={[styles.fishingCurrencyButton, currency === "gc" && styles.fullCoinToggleActiveGold]}><Text style={[styles.fullCoinToggleText, currency === "gc" && styles.fullCoinToggleTextActive]}>GC</Text></Pressable>
+            <Pressable testID="fishing-sc" onPress={() => setCurrency("sc")} style={[styles.fishingCurrencyButton, currency === "sc" && styles.fullCoinToggleActiveBlue]}><Text style={[styles.fullCoinToggleText, currency === "sc" && styles.fullCoinToggleTextActive]}>SC</Text></Pressable>
+          </View>
+          <View style={styles.cannonDeck}>
+            <View style={styles.fishingBalanceBox}><Text style={styles.panelLabel}>BALANCE</Text><Text style={styles.panelValue}>{currentBalance.toLocaleString(undefined, { maximumFractionDigits: 2 })}</Text></View>
+            <Pressable testID="fishing-bet-minus" onPress={() => setBet(String(Math.max(currency === "gc" ? 10 : 0.1, Number(bet) - (currency === "gc" ? 25 : 0.25))))} style={styles.levelButton}><Text style={styles.levelButtonText}>−</Text></Pressable>
+            <View style={styles.cannonCenter}>
+              <Ionicons name="radio-button-on" size={42} color="#FFD700" />
+              <TextInput testID="fishing-bet-input" value={bet} onChangeText={setBet} keyboardType="decimal-pad" style={styles.fishingBetInput} />
+            </View>
+            <Pressable testID="fishing-bet-plus" onPress={() => setBet(String(Number(bet) + (currency === "gc" ? 25 : 0.25)))} style={styles.levelButton}><Text style={styles.levelButtonText}>+</Text></Pressable>
+            <View style={styles.fishingBalanceBox}><Text style={styles.panelLabel}>TAP FISH</Text><Text style={styles.panelValue}>{busy ? "..." : "FIRE"}</Text></View>
+          </View>
+        </View>
+      </LinearGradient>
+    </SafeAreaView>
+  );
+}
+
+function FishTarget({ fish, busy, hitState, onPress }: { fish: FishingFish; busy: boolean; hitState: { fishId: string; hit: boolean } | null; onPress: () => void }) {
+  const active = hitState?.fishId === fish.fish_id;
+  return (
+    <Pressable
+      testID={`fish-${fish.fish_id}`}
+      disabled={busy}
+      onPress={onPress}
+      style={[styles.fishTarget, { left: `${fish.x}%`, top: `${fish.y}%`, width: fish.size, height: fish.size, transform: [{ translateX: -fish.size / 2 }, { scaleX: fish.direction >= 0 ? 1 : -1 }, { scale: active ? 1.22 : 1 }] }]}
+    >
+      <LinearGradient colors={[fish.color, "#061B2D"]} style={[styles.fishBody, active && (hitState?.hit ? styles.fishHit : styles.fishMiss)]}>
+        <MaterialCommunityIcons name={fish.type === "turtle" ? "turtle" : fish.type === "whale" ? "fishbowl" : "fish"} size={Math.max(28, fish.size * 0.58)} color="#FFFFFF" />
+      </LinearGradient>
+      <View style={styles.fishMultiplierBadge}><Text style={styles.fishMultiplierText}>{fish.multiplier}x</Text></View>
+    </Pressable>
   );
 }
 
@@ -1434,6 +1651,49 @@ const styles = StyleSheet.create({
   giantSpinButton: { width: 92, height: 92, borderRadius: 46, alignItems: "center", justifyContent: "center", shadowColor: "#00BFFF", shadowOpacity: 0.85, shadowRadius: 18 },
   giantSpinInner: { width: 92, height: 92, borderRadius: 46, borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
   fullFooterTicker: { color: "#7CFFFA", textAlign: "center", fontSize: 12, fontWeight: "900", letterSpacing: 0.6, marginBottom: 2 },
+  fishingSafe: { flex: 1, backgroundColor: "#03111F" },
+  fishingScreen: { flex: 1, paddingHorizontal: 10, overflow: "hidden" },
+  bubbleOne: { position: "absolute", width: 280, height: 280, borderRadius: 140, backgroundColor: "rgba(0,229,255,0.16)", top: 120, left: -90 },
+  bubbleTwo: { position: "absolute", width: 340, height: 340, borderRadius: 170, backgroundColor: "rgba(155,92,255,0.13)", bottom: 70, right: -110 },
+  fishingTopBar: { minHeight: 50, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  fishingTitleWrap: { flex: 1, alignItems: "center" },
+  fishingTitle: { color: "#FFFFFF", fontSize: 25, fontWeight: "900", letterSpacing: 1 },
+  fishingSubtitle: { color: "#7CFFFA", fontSize: 12, fontWeight: "800", marginTop: 2 },
+  liveBadge: { minWidth: 62, height: 34, borderRadius: 17, backgroundColor: "rgba(0,0,0,0.32)", borderWidth: 1, borderColor: "rgba(124,255,250,0.4)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+  liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#10B981" },
+  liveText: { color: "#FFFFFF", fontSize: 11, fontWeight: "900" },
+  fishingWalletRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: 8, marginVertical: 8 },
+  fishingWalletPill: { flex: 1, height: 42, borderRadius: 21, backgroundColor: "rgba(4,14,31,0.86)", borderWidth: 1, borderColor: "rgba(124,255,250,0.24)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7 },
+  fishingWalletText: { color: "#FFFFFF", fontWeight: "900", fontSize: 13 },
+  fishingJackpot: { flex: 1, height: 42, borderRadius: 14, backgroundColor: "#6B1F3B", borderWidth: 2, borderColor: "#FFD700", alignItems: "center", justifyContent: "center" },
+  fishingJackpotLabel: { color: "#FFD700", fontSize: 8, fontWeight: "900", letterSpacing: 1.2 },
+  fishingJackpotValue: { color: "#FFFFFF", fontSize: 15, fontWeight: "900" },
+  fishingArena: { flex: 1, minHeight: 420, borderRadius: 24, backgroundColor: "rgba(0,31,66,0.72)", borderWidth: 3, borderColor: "#00E5FF", overflow: "hidden", shadowColor: "#00E5FF", shadowOpacity: 0.35, shadowRadius: 18 },
+  waterGlow: { ...StyleSheet.absoluteFillObject },
+  seaFloor: { position: "absolute", left: -20, right: -20, bottom: -18, height: 76, borderTopLeftRadius: 80, borderTopRightRadius: 80, backgroundColor: "rgba(255,184,77,0.42)" },
+  fishingLoader: { marginTop: 160 },
+  fishTarget: { position: "absolute", alignItems: "center", justifyContent: "center" },
+  fishBody: { width: "100%", height: "100%", borderRadius: 999, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "rgba(255,255,255,0.65)" },
+  fishHit: { borderColor: "#FFD700", transform: [{ scale: 1.05 }] },
+  fishMiss: { opacity: 0.55 },
+  fishMultiplierBadge: { position: "absolute", bottom: -10, minWidth: 34, borderRadius: 999, backgroundColor: "rgba(4,14,31,0.9)", borderWidth: 1, borderColor: "#FFD700", paddingHorizontal: 5, paddingVertical: 2 },
+  fishMultiplierText: { color: "#FFD700", fontSize: 10, fontWeight: "900", textAlign: "center" },
+  fishingMessagePlate: { position: "absolute", left: 14, right: 14, bottom: 14, minHeight: 44, borderRadius: 16, backgroundColor: "rgba(4,14,31,0.84)", borderWidth: 1, borderColor: "rgba(124,255,250,0.4)", alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
+  fishingMessageText: { color: "#FFFFFF", fontSize: 14, fontWeight: "900", textAlign: "center" },
+  fishingLeaderboard: { minHeight: 84, marginTop: 8, borderRadius: 18, backgroundColor: "rgba(4,14,31,0.82)", borderWidth: 1, borderColor: "rgba(124,255,250,0.2)", padding: 10 },
+  fishingSectionLabel: { color: "#7CFFFA", fontWeight: "900", fontSize: 11, letterSpacing: 1.4, marginBottom: 7 },
+  playerChipsRow: { gap: 8, paddingRight: 8 },
+  playerChip: { width: 112, minHeight: 44, borderRadius: 14, backgroundColor: "rgba(255,255,255,0.08)", borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", paddingHorizontal: 9, paddingVertical: 6 },
+  playerRank: { color: "#FFD700", fontSize: 10, fontWeight: "900" },
+  playerNameMini: { color: "#FFFFFF", fontSize: 12, fontWeight: "800" },
+  playerScoreMini: { color: "#7CFFFA", fontSize: 12, fontWeight: "900" },
+  fishingControls: { paddingTop: 8 },
+  fishingCurrencySwitch: { flexDirection: "row", borderRadius: 999, backgroundColor: "rgba(4,14,31,0.9)", borderWidth: 1, borderColor: "rgba(124,255,250,0.24)", padding: 4, marginBottom: 7 },
+  fishingCurrencyButton: { flex: 1, height: 38, borderRadius: 999, alignItems: "center", justifyContent: "center" },
+  cannonDeck: { minHeight: 78, borderRadius: 22, backgroundColor: "rgba(4,14,31,0.95)", borderWidth: 1, borderColor: "rgba(124,255,250,0.32)", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8, gap: 4 },
+  fishingBalanceBox: { width: 70, alignItems: "center" },
+  cannonCenter: { width: 88, alignItems: "center", justifyContent: "center" },
+  fishingBetInput: { width: 76, height: 28, color: "#FFFFFF", fontSize: 20, fontWeight: "900", textAlign: "center", borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.22)" },
   centerScreen: { flex: 1, alignItems: "center", justifyContent: "center", gap: 16 },
   loadingText: { color: "#D4AF37", fontWeight: "800", letterSpacing: 1 },
   authWrap: { flex: 1 },
@@ -1479,6 +1739,7 @@ const styles = StyleSheet.create({
   disabledButton: { backgroundColor: "#5B5B66" },
   sectionTitle: { color: "#FFFFFF", fontSize: 24, fontWeight: "900", marginBottom: 14 },
   gameCard: { minHeight: 124, borderRadius: 22, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.22)", padding: 16, flexDirection: "row", alignItems: "center", gap: 14 },
+  gameCardSpacing: { marginTop: 12 },
   gameIcon: { width: 72, height: 72, borderRadius: 20, backgroundColor: "#1F1F26", alignItems: "center", justifyContent: "center" },
   gameTextWrap: { flex: 1 },
   gameTitle: { color: "#FFFFFF", fontSize: 18, fontWeight: "900" },

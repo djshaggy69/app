@@ -76,6 +76,14 @@ SLOT_PAYOUTS = {
     "HORSESHOE": {3: 2, 4: 6, 5: 18},
 }
 
+FISH_TYPES = [
+    {"type": "minnow", "name": "Gold Minnow", "multiplier": 1.6, "difficulty": 0.18, "color": "#FFD700", "size": 44},
+    {"type": "angler", "name": "Crystal Angler", "multiplier": 2.4, "difficulty": 0.30, "color": "#00E5FF", "size": 54},
+    {"type": "turtle", "name": "Vault Turtle", "multiplier": 3.6, "difficulty": 0.42, "color": "#35D07F", "size": 64},
+    {"type": "shark", "name": "Ruby Shark", "multiplier": 5.5, "difficulty": 0.58, "color": "#FF3B6B", "size": 74},
+    {"type": "whale", "name": "Jackpot Whale", "multiplier": 10.0, "difficulty": 0.78, "color": "#9B5CFF", "size": 88},
+]
+
 
 # Define Models
 class RegisterRequest(BaseModel):
@@ -157,6 +165,33 @@ class SlotBonusStatusResponse(BaseModel):
     bonus_multiplier: float
     currency: Literal["gc", "sc"] | None = None
     total_bet: float | None = None
+
+
+class FishingShootRequest(BaseModel):
+    room_id: str = Field(default="reef_lobby_1")
+    fish_id: str
+    bet_amount: float = Field(gt=0)
+    currency: Literal["gc", "sc"] = "gc"
+
+
+class FishingRoomResponse(BaseModel):
+    room_id: str
+    name: str
+    status: Literal["open", "closed"]
+    fish: list[dict]
+    players: list[dict]
+    jackpot_meter: float
+    server_time: str
+    wallet: WalletResponse
+
+
+class FishingShootResponse(BaseModel):
+    hit: bool
+    target: dict
+    win_amount: float
+    message: str
+    room: FishingRoomResponse
+    wallet: WalletResponse
 
 
 class DailyBonusResponse(BaseModel):
@@ -341,6 +376,87 @@ async def get_slot_bonus(user_id: str, currency: str | None = None) -> dict | No
     return await db.slot_bonus_rounds.find_one(query, {"_id": 0})
 
 
+def generate_fish(index: int | None = None) -> dict:
+    fish_type = random.choices(FISH_TYPES, weights=[34, 27, 19, 14, 6], k=1)[0]
+    lane = random.randint(0, 4) if index is None else index % 5
+    direction = random.choice([-1, 1])
+    return {
+        "fish_id": f"fish_{uuid.uuid4().hex[:10]}",
+        "type": fish_type["type"],
+        "name": fish_type["name"],
+        "multiplier": fish_type["multiplier"],
+        "difficulty": fish_type["difficulty"],
+        "color": fish_type["color"],
+        "size": fish_type["size"],
+        "x": round(random.uniform(8, 92), 2),
+        "y": round(12 + lane * 15 + random.uniform(-2, 2), 2),
+        "direction": direction,
+        "speed": round(random.uniform(0.35, 1.25), 2),
+        "spawned_at": now_iso(),
+    }
+
+
+def drift_fish(fish: dict) -> dict:
+    try:
+        spawned = datetime.fromisoformat(fish.get("spawned_at", now_iso()))
+        if spawned.tzinfo is None:
+            spawned = spawned.replace(tzinfo=timezone.utc)
+        elapsed = (datetime.now(timezone.utc) - spawned).total_seconds()
+    except Exception:
+        elapsed = 0
+    direction = fish.get("direction", 1)
+    speed = fish.get("speed", 0.7)
+    x = (float(fish.get("x", 50)) + direction * speed * elapsed) % 100
+    updated = fish.copy()
+    updated["x"] = round(x, 2)
+    return updated
+
+
+async def ensure_fishing_room(room_id: str = "reef_lobby_1") -> dict:
+    room = await db.fishing_rooms.find_one({"room_id": room_id}, {"_id": 0})
+    if room:
+        return room
+    room = {
+        "room_id": room_id,
+        "name": "Gold Reef Live Room",
+        "status": "open",
+        "fish": [generate_fish(i) for i in range(10)],
+        "players": [],
+        "jackpot_meter": 50000.0,
+        "created_at": now_iso(),
+        "updated_at": now_iso(),
+    }
+    await db.fishing_rooms.insert_one(room.copy())
+    return room
+
+
+def upsert_fishing_player(players: list[dict], user: UserResponse) -> list[dict]:
+    now = now_iso()
+    found = False
+    updated_players = []
+    for player in players:
+        if player.get("user_id") == user.user_id:
+            next_player = player.copy()
+            next_player.update({"name": user.name, "last_seen": now})
+            updated_players.append(next_player)
+            found = True
+        else:
+            updated_players.append(player)
+    if not found:
+        updated_players.append({"user_id": user.user_id, "name": user.name, "score": 0.0, "shots": 0, "hits": 0, "last_seen": now})
+    return sorted(updated_players, key=lambda item: item.get("score", 0), reverse=True)[:8]
+
+
+async def fishing_room_response(room: dict, user: UserResponse) -> FishingRoomResponse:
+    wallet = await get_wallet(user.user_id)
+    visible_room = room.copy()
+    visible_room["fish"] = [drift_fish(fish) for fish in visible_room.get("fish", [])]
+    visible_room["players"] = sorted(visible_room.get("players", []), key=lambda item: item.get("score", 0), reverse=True)[:8]
+    visible_room["server_time"] = now_iso()
+    visible_room["wallet"] = wallet
+    return FishingRoomResponse(**visible_room)
+
+
 async def get_eligibility_config() -> EligibilityConfigResponse:
     config = await db.app_config.find_one({"config_id": "eligibility"}, {"_id": 0})
     restricted = config.get("restricted_states", DEFAULT_RESTRICTED_STATES) if config else DEFAULT_RESTRICTED_STATES
@@ -468,6 +584,7 @@ async def startup_indexes():
     await db.redemptions.create_index("status")
     await db.app_config.create_index("config_id", unique=True)
     await db.slot_bonus_rounds.create_index([("user_id", 1), ("currency", 1)], unique=True)
+    await db.fishing_rooms.create_index("room_id", unique=True)
     await db.users.update_many({"email": FIRST_ADMIN_EMAIL}, {"$set": {"role": "admin"}})
 
 
@@ -971,6 +1088,88 @@ async def slot_bonus_status(user: UserResponse = Depends(current_user)):
         currency=bonus.get("currency"),
         total_bet=float(bonus.get("total_bet", 0)),
     )
+
+
+@api_router.post("/game/fishing/join", response_model=FishingRoomResponse)
+async def join_fishing_room(user: UserResponse = Depends(current_user)):
+    room = await ensure_fishing_room()
+    players = upsert_fishing_player(room.get("players", []), user)
+    await db.fishing_rooms.update_one(
+        {"room_id": room["room_id"]},
+        {"$set": {"players": players, "updated_at": now_iso()}},
+    )
+    room["players"] = players
+    return await fishing_room_response(room, user)
+
+
+@api_router.get("/game/fishing/room/{room_id}", response_model=FishingRoomResponse)
+async def get_fishing_room(room_id: str, user: UserResponse = Depends(current_user)):
+    room = await ensure_fishing_room(room_id)
+    players = upsert_fishing_player(room.get("players", []), user)
+    await db.fishing_rooms.update_one({"room_id": room_id}, {"$set": {"players": players, "updated_at": now_iso()}})
+    room["players"] = players
+    return await fishing_room_response(room, user)
+
+
+@api_router.post("/game/fishing/shoot", response_model=FishingShootResponse)
+async def shoot_fish(input_data: FishingShootRequest, user: UserResponse = Depends(current_user)):
+    currency_field = "gold_coins" if input_data.currency == "gc" else "sweeps_coins"
+    min_bet = 10.0 if input_data.currency == "gc" else 0.1
+    max_bet = 5000.0 if input_data.currency == "gc" else 10.0
+    bet = round(float(input_data.bet_amount), 2)
+    if bet < min_bet or bet > max_bet:
+        raise HTTPException(status_code=400, detail=f"Shot must be between {min_bet} and {max_bet}")
+
+    room = await ensure_fishing_room(input_data.room_id)
+    fish_list = [drift_fish(fish) for fish in room.get("fish", [])]
+    target_index = next((index for index, fish in enumerate(fish_list) if fish.get("fish_id") == input_data.fish_id), None)
+    if target_index is None:
+        raise HTTPException(status_code=404, detail="Fish already escaped. Pick another target.")
+    target = fish_list[target_index]
+
+    wallet_after_bet = await db.wallets.find_one_and_update(
+        {"user_id": user.user_id, currency_field: {"$gte": bet}},
+        {"$inc": {currency_field: -bet}, "$set": {"updated_at": now_iso()}},
+        projection={"_id": 0},
+        return_document=ReturnDocument.AFTER,
+    )
+    if not wallet_after_bet:
+        raise HTTPException(status_code=400, detail="Insufficient balance")
+    await record_transaction(user.user_id, "fishing_shot", input_data.currency, -bet, wallet_after_bet[currency_field], f"Shot at {target['name']}")
+
+    hit_chance = max(0.18, min(0.86, 0.78 - float(target.get("difficulty", 0.35)) + min(0.12, bet / max_bet * 0.12)))
+    hit = random.random() < hit_chance
+    win_amount = 0.0
+    final_wallet = wallet_after_bet
+    if hit:
+        win_amount = round(bet * float(target.get("multiplier", 1.5)), 2)
+        final_wallet = await db.wallets.find_one_and_update(
+            {"user_id": user.user_id},
+            {"$inc": {currency_field: win_amount}, "$set": {"updated_at": now_iso()}},
+            projection={"_id": 0},
+            return_document=ReturnDocument.AFTER,
+        )
+        await record_transaction(user.user_id, "fishing_catch", input_data.currency, win_amount, final_wallet[currency_field], f"Caught {target['name']}")
+        fish_list[target_index] = generate_fish(target_index)
+
+    players = upsert_fishing_player(room.get("players", []), user)
+    for player in players:
+        if player.get("user_id") == user.user_id:
+            player["shots"] = int(player.get("shots", 0)) + 1
+            player["hits"] = int(player.get("hits", 0)) + (1 if hit else 0)
+            player["score"] = round(float(player.get("score", 0)) + win_amount, 2)
+            player["last_seen"] = now_iso()
+
+    jackpot_meter = round(float(room.get("jackpot_meter", 50000)) + bet * 0.015, 2)
+    await db.fishing_rooms.update_one(
+        {"room_id": room["room_id"]},
+        {"$set": {"fish": fish_list, "players": players, "jackpot_meter": jackpot_meter, "updated_at": now_iso()}},
+    )
+    room.update({"fish": fish_list, "players": players, "jackpot_meter": jackpot_meter})
+    room_payload = await fishing_room_response(room, user)
+    unit = "SC" if input_data.currency == "sc" else "GC"
+    message = f"Caught {target['name']} for {win_amount:g} {unit}!" if hit else f"Missed {target['name']}. Reload and fire again."
+    return FishingShootResponse(hit=hit, target=target, win_amount=win_amount, message=message, room=room_payload, wallet=WalletResponse(**final_wallet))
 
 
 @api_router.post("/game/slots/spin", response_model=SpinResponse)
