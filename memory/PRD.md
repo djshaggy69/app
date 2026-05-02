@@ -31,6 +31,9 @@ User has a casino starter and approved building the recommended next step: a mob
 - Connected Stripe test checkout for GC packages using backend-defined package prices and `payment_transactions` records.
 - Added Sweeps Coin redemption workflow with 10 SC minimum, compliance fields, offsite age-verification confirmation, SC hold, approval, denial/refund, and request history.
 - Fixed regression issues from testing: safe pending payment-status fallback and readable validation errors.
+- Added location eligibility controls with safe default restricted states: CT, ID, MI, MT, NV, WA.
+- Added payout-method collection during redemption submission for bank transfer and debit card paths, storing masked payout summaries for admin review.
+- Expanded admin redemption workflow to compliance review → payout pending → mark paid, with denial/refund support from pending or payout states.
 
 ## Testing Summary
 - Self-tested backend via curl/register/login/me/daily bonus/GC spin/SC spin/transactions.
@@ -38,11 +41,12 @@ User has a casino starter and approved building the recommended next step: a mob
 - Screenshot tool verified preview register, daily bonus, slot open, and spin flow.
 - Testing agent verified backend + frontend flows with 100% success in `/app/test_reports/iteration_1.json`.
 - Follow-up regression tests for admin/redemptions/payments: self-tested `17 passed` across `/app/backend/tests/test_admin_redemption_payments.py` and `/app/backend/tests/test_casino_api.py`.
+- Eligibility/redemption payout testing: `23 passed` across admin/payment, casino, and eligibility suites; testing agent also verified mobile controls and saved `/app/test_reports/iteration_3.json`.
 
 ## Remaining Backlog
 ### P0
-- Add location/eligibility controls for Sweeps Coins.
 - Add webhook observability/admin payment audit detail screen.
+- Decide whether to connect an external payout processor; current payout completion is manual admin mark-paid.
 
 ### P1
 - Add richer slot themes, paytable display, sound settings, and win celebration animations.
@@ -53,6 +57,6 @@ User has a casino starter and approved building the recommended next step: a mob
 - Add fraud/risk checks and operator reporting exports.
 
 ## Next Tasks
-1. Add location restrictions and eligibility rules for redemption.
-2. Add admin payment audit and player detail views.
-3. Add redemption payout method collection after compliance/legal review.
+1. Add admin payment audit and player detail views.
+2. Add editable eligibility UI for restricted states.
+3. Evaluate external payout processor integration if manual payouts become insufficient.
