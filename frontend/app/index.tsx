@@ -72,9 +72,24 @@ const INITIAL_REELS = ["7", "BAR", "CROWN"];
 function getGoogleSessionId() {
   if (Platform.OS !== "web" || typeof window === "undefined") return null;
   const hash = window.location.hash || "";
-  if (!hash.includes("session_id=")) return null;
-  const params = new URLSearchParams(hash.replace("#", ""));
-  return params.get("session_id");
+  const search = window.location.search || "";
+  if (hash.includes("session_id=")) {
+    const params = new URLSearchParams(hash.replace("#", ""));
+    return params.get("session_id");
+  }
+  if (search.includes("session_id=")) {
+    const params = new URLSearchParams(search.replace("?", ""));
+    return params.get("session_id");
+  }
+  return null;
+}
+
+function clearGoogleSessionFromUrl() {
+  if (Platform.OS !== "web" || typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  url.hash = "";
+  url.searchParams.delete("session_id");
+  window.history.replaceState({}, "", url.pathname + url.search);
 }
 
 function getCheckoutSessionId() {
@@ -250,9 +265,11 @@ export default function Index() {
             body: JSON.stringify({ session_id: sessionId }),
           }, null);
           await applyAuth(payload);
-          if (typeof window !== "undefined") window.location.hash = "";
+          clearGoogleSessionFromUrl();
           setMessage("Google sign-in complete. Welcome to the casino floor.");
           await loadTransactions(payload.token);
+          await loadPackages();
+          await loadEligibility();
         } catch (error) {
           setMessage(error instanceof Error ? error.message : "Google sign-in failed.");
         } finally {
@@ -331,7 +348,12 @@ export default function Index() {
   const googleLogin = async () => {
     // REMINDER: DO NOT HARDCODE THE URL, OR ADD ANY FALLBACKS OR REDIRECT URLS, THIS BREAKS THE AUTH
     const redirectUrl = Platform.OS === "web" && typeof window !== "undefined" ? window.location.origin : Linking.createURL("/");
-    await Linking.openURL(`https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`);
+    const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
+    if (Platform.OS === "web" && typeof window !== "undefined") {
+      window.location.href = authUrl;
+      return;
+    }
+    await Linking.openURL(authUrl);
   };
 
   const logout = async () => {

@@ -258,13 +258,22 @@ def set_session_cookie(response: Response, token: str):
 
 async def create_session(user_id: str, token: str | None = None) -> str:
     session_token = token or create_jwt(user_id)
-    await db.user_sessions.insert_one({
-        "session_id": f"session_{uuid.uuid4().hex[:16]}",
-        "user_id": user_id,
-        "session_token": session_token,
-        "expires_at": (datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)).isoformat(),
-        "created_at": now_iso(),
-    })
+    await db.user_sessions.update_one(
+        {"session_token": session_token},
+        {
+            "$set": {
+                "user_id": user_id,
+                "expires_at": (datetime.now(timezone.utc) + timedelta(days=SESSION_DAYS)).isoformat(),
+                "updated_at": now_iso(),
+            },
+            "$setOnInsert": {
+                "session_id": f"session_{uuid.uuid4().hex[:16]}",
+                "session_token": session_token,
+                "created_at": now_iso(),
+            },
+        },
+        upsert=True,
+    )
     return session_token
 
 
@@ -463,6 +472,9 @@ async def google_session(input_data: GoogleSessionRequest, response: Response):
         oauth_user = oauth_res.json()
     except Exception as exc:
         raise HTTPException(status_code=401, detail="Google session could not be verified") from exc
+
+    if not oauth_user.get("email"):
+        raise HTTPException(status_code=401, detail="Google session did not include an email")
 
     existing = await find_user_by_email(oauth_user["email"])
     if existing:
