@@ -1,0 +1,131 @@
+{
+  "theme": {
+    "domain": "Social Casino",
+    "theme_mode": "DARK",
+    "archetype": "5 (Jewel & Luxury)"
+  },
+  "colors": {
+    "background": {
+      "main": "#08080A",
+      "surface": "#141419",
+      "surface_elevated": "#1F1F26"
+    },
+    "brand": {
+      "primary": "#D4AF37",
+      "primary_hover": "#E5C158",
+      "secondary": "#8B0000",
+      "gold_coin": "#FFDF00",
+      "sweeps_coin": "#00E5FF"
+    },
+    "text": {
+      "primary": "#FFFFFF",
+      "secondary": "#A1A1AA",
+      "accent": "#D4AF37"
+    },
+    "status": {
+      "success": "#10B981",
+      "error": "#EF4444"
+    }
+  },
+  "typography": {
+    "font_families": {
+      "heading": "Playfair Display",
+      "body": "Manrope"
+    },
+    "sizes": {
+      "h1": "text-4xl",
+      "h2": "text-3xl",
+      "h3": "text-2xl",
+      "body": "text-base",
+      "caption": "text-sm"
+    }
+  },
+  "layout_and_spacing": {
+    "container_padding": "p-4 md:p-6",
+    "bento_grid": "use flexbox for mobile, gap-4",
+    "card_radius": "rounded-2xl"
+  },
+  "visual_enhancers": {
+    "glassmorphism": "Use expo-blur for headers and modals to create a crystal glass effect over the dark backgrounds.",
+    "borders": "1px solid rgba(212, 175, 55, 0.2) on cards and surfaces to give a subtle gold reflection.",
+    "shadows": "Deep ambient shadows with subtle gold or red tints depending on the accent."
+  },
+  "components": {
+    "buttons": {
+      "primary": "Solid Gold background (#D4AF37) with dark text (#08080A), bold sans-serif, rounded-full, with active scale animation.",
+      "secondary": "Transparent background with 1px Gold border, Gold text.",
+      "google_login": "White background, black text, standard Google logo icon, rounded-full."
+    },
+    "inputs": {
+      "style": "Dark surface (#141419) with 1px border (#27272A), white text, gold focus ring.",
+      "labels": "Uppercase, tracking-[0.2em], text-xs, text-gray-400"
+    },
+    "cards": {
+      "style": "Flat surface (#141419), max 16px radius, inner gold stroke, no excessive shadows. Content padded generously."
+    }
+  },
+  "screens": {
+    "Onboarding": {
+      "description": "Luxury dark background with elegant typography. Custom email/password form and Google login button.",
+      "features": [
+        "Login/Signup toggles",
+        "Email/Password inputs",
+        "Google Auth CTA"
+      ]
+    },
+    "Lobby": {
+      "description": "Main hub. Top header shows Gold Coins and Sweeps Coins balances. Hero banner for Daily Bonus. Grid of games (Slots featured prominently).",
+      "features": [
+        "Sticky Wallet Header",
+        "Daily Bonus claim card",
+        "Slots Game entry card"
+      ]
+    },
+    "Slots_Game": {
+      "description": "Immersive dark screen. Game matrix in center. Spin button fixed at bottom. Balance visible.",
+      "features": [
+        "Game Canvas area",
+        "Spin CTA",
+        "Auto-spin toggle",
+        "Win animations"
+      ]
+    },
+    "Coin_Store": {
+      "description": "List of packages. High contrast to make the purchase options pop.",
+      "features": [
+        "Package Cards (GC + SC bonus)",
+        "Purchase CTAs"
+      ]
+    },
+    "Responsible_Play": {
+      "description": "Clear, legible rules and safety settings. Simple list layouts.",
+      "features": [
+        "Rules text",
+        "Self-exclusion options"
+      ]
+    }
+  },
+  "media": {
+    "image_urls": [
+      {
+        "url": "https://images.pexels.com/photos/7594128/pexels-photo-7594128.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "category": "Onboarding Background",
+        "description": "Luxurious casino interior to be used as a heavily darkened background image with a gradient overlay (bg-black/70) for the login screen."
+      },
+      {
+        "url": "https://images.pexels.com/photos/24643924/pexels-photo-24643924.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+        "category": "Store/Promo Banner",
+        "description": "Lavish casino interior for promotional banners like Daily Bonus or Coin Store header."
+      }
+    ]
+  },
+  "instructions_to_main_agent": [
+    "Build the application using .js extensions as strictly requested.",
+    "Implement the luxury dark theme exactly as specified in the colors and typography sections.",
+    "Use standard NativeWind (Tailwind for React Native) classes for styling where applicable, or StyleSheet with exact hex values.",
+    "Ensure all interactive elements (buttons, inputs, list items) have a data-testid attribute for testing (e.g., data-testid='login-button').",
+    "For icons, use @expo/vector-icons (like Ionicons or MaterialCommunityIcons) or lucide-react-native to keep the bundle native.",
+    "Ensure generous spacing (padding/margins) to maintain the premium feel. Avoid cluttered layouts.",
+    "For the wallet header, clearly distinguish between Gold Coins (yellow/gold) and Sweeps Coins (teal/cyan or silver)."
+  ]
+}
