@@ -4,12 +4,15 @@ import uuid
 
 import pytest
 import requests
+from pymongo import MongoClient
 
 
 # Module: Daily bonus ready/claim state + 5x3 slot payload + critical flow smoke checks
 BASE_URL = (os.environ.get("EXPO_BACKEND_URL") or os.environ.get("EXPO_PUBLIC_BACKEND_URL") or "").rstrip("/")
 ADMIN_EMAIL = "flatmountaincasino@gmail.com"
 ADMIN_PASSWORD = "Password123!"
+MONGO_URL = os.environ.get("MONGO_URL", "mongodb://localhost:27017")
+DB_NAME = os.environ.get("DB_NAME", "test_database")
 
 
 @pytest.fixture(scope="session")
@@ -117,10 +120,44 @@ def test_slot_spin_returns_5x3_grid_paylines_and_wallet(valid_base_url):
     assert data["total_bet"] == 100
     assert isinstance(data["jackpot_meter"], (int, float))
     assert isinstance(data["winning_lines"], list)
+    assert data["spin_type"] in ["paid", "free"]
+    assert isinstance(data["bonus_triggered"], bool)
+    assert "free_spins_remaining" in data
+    assert "bonus_multiplier" in data
     assert data["wallet"]["gold_coins"] <= wallet_before["gold_coins"] - 100 + max(data["win_amount"], 0)
     if data["winning_lines"]:
         sample = data["winning_lines"][0]
         assert {"line", "pattern", "symbol", "matches", "multiplier", "win_amount"}.issubset(sample.keys())
+
+
+def test_free_spin_round_consumes_bonus_without_deducting_bet(valid_base_url):
+    token, wallet_before, user = _register_user(valid_base_url)
+    client = MongoClient(MONGO_URL)
+    db = client[DB_NAME]
+    db.slot_bonus_rounds.update_one(
+        {"user_id": user["user_id"], "currency": "gc"},
+        {"$set": {"user_id": user["user_id"], "currency": "gc", "total_bet": 100, "bonus_multiplier": 2.0, "free_spins_remaining": 2, "created_at": "TEST", "updated_at": "TEST"}},
+        upsert=True,
+    )
+
+    status = requests.get(f"{valid_base_url}/api/game/slots/bonus", headers=_auth_headers(token), timeout=25)
+    assert status.status_code == 200
+    assert status.json()["free_spins_remaining"] == 2
+
+    spin = requests.post(
+        f"{valid_base_url}/api/game/slots/spin",
+        headers=_auth_headers(token),
+        json={"bet_amount": 100, "currency": "gc"},
+        timeout=25,
+    )
+    assert spin.status_code == 200
+    data = spin.json()
+    assert data["spin_type"] == "free"
+    assert data["bonus_multiplier"] == 2.0
+    assert data["free_spins_remaining"] == 1
+    assert data["wallet"]["gold_coins"] >= wallet_before["gold_coins"]
+
+    db.slot_bonus_rounds.delete_many({"user_id": user["user_id"]})
 
 
 def test_existing_auth_wallet_admin_store_redeem_flows_smoke(valid_base_url):

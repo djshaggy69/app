@@ -140,11 +140,23 @@ class SpinResponse(BaseModel):
     total_bet: float
     line_count: int
     jackpot_meter: float
+    spin_type: Literal["paid", "free"]
+    bonus_triggered: bool
+    free_spins_awarded: int
+    free_spins_remaining: int
+    bonus_multiplier: float
     win_amount: float
     is_win: bool
     is_jackpot: bool
     message: str
     wallet: WalletResponse
+
+
+class SlotBonusStatusResponse(BaseModel):
+    free_spins_remaining: int
+    bonus_multiplier: float
+    currency: Literal["gc", "sc"] | None = None
+    total_bet: float | None = None
 
 
 class DailyBonusResponse(BaseModel):
@@ -322,6 +334,13 @@ async def get_wallet(user_id: str) -> WalletResponse:
     return WalletResponse(**wallet)
 
 
+async def get_slot_bonus(user_id: str, currency: str | None = None) -> dict | None:
+    query = {"user_id": user_id, "free_spins_remaining": {"$gt": 0}}
+    if currency:
+        query["currency"] = currency
+    return await db.slot_bonus_rounds.find_one(query, {"_id": 0})
+
+
 async def get_eligibility_config() -> EligibilityConfigResponse:
     config = await db.app_config.find_one({"config_id": "eligibility"}, {"_id": 0})
     restricted = config.get("restricted_states", DEFAULT_RESTRICTED_STATES) if config else DEFAULT_RESTRICTED_STATES
@@ -448,6 +467,7 @@ async def startup_indexes():
     await db.redemptions.create_index("redemption_id", unique=True)
     await db.redemptions.create_index("status")
     await db.app_config.create_index("config_id", unique=True)
+    await db.slot_bonus_rounds.create_index([("user_id", 1), ("currency", 1)], unique=True)
     await db.users.update_many({"email": FIRST_ADMIN_EMAIL}, {"$set": {"role": "admin"}})
 
 
@@ -940,6 +960,19 @@ async def transactions(user: UserResponse = Depends(current_user)):
     return [TransactionResponse(**doc) for doc in docs]
 
 
+@api_router.get("/game/slots/bonus", response_model=SlotBonusStatusResponse)
+async def slot_bonus_status(user: UserResponse = Depends(current_user)):
+    bonus = await get_slot_bonus(user.user_id)
+    if not bonus:
+        return SlotBonusStatusResponse(free_spins_remaining=0, bonus_multiplier=1.0)
+    return SlotBonusStatusResponse(
+        free_spins_remaining=int(bonus.get("free_spins_remaining", 0)),
+        bonus_multiplier=float(bonus.get("bonus_multiplier", 2.0)),
+        currency=bonus.get("currency"),
+        total_bet=float(bonus.get("total_bet", 0)),
+    )
+
+
 @api_router.post("/game/slots/spin", response_model=SpinResponse)
 async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(current_user)):
     currency_field = "gold_coins" if input_data.currency == "gc" else "sweeps_coins"
@@ -949,16 +982,28 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
     if bet < min_bet or bet > max_bet:
         raise HTTPException(status_code=400, detail=f"Bet must be between {min_bet} and {max_bet}")
 
-    wallet_after_bet = await db.wallets.find_one_and_update(
-        {"user_id": user.user_id, currency_field: {"$gte": bet}},
-        {"$inc": {currency_field: -bet}, "$set": {"updated_at": now_iso()}},
-        projection={"_id": 0},
-        return_document=ReturnDocument.AFTER,
-    )
-    if not wallet_after_bet:
-        raise HTTPException(status_code=400, detail="Insufficient balance")
-
-    await record_transaction(user.user_id, "slot_bet", input_data.currency, -bet, wallet_after_bet[currency_field], "Flat-Mountain Royale wager")
+    active_bonus = await get_slot_bonus(user.user_id, input_data.currency)
+    is_free_spin = bool(active_bonus)
+    bonus_multiplier = float(active_bonus.get("bonus_multiplier", 2.0)) if active_bonus else 1.0
+    free_spins_remaining = int(active_bonus.get("free_spins_remaining", 0)) if active_bonus else 0
+    if is_free_spin:
+        bet = round(float(active_bonus.get("total_bet", bet)), 2)
+        wallet_after_bet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
+        await db.slot_bonus_rounds.update_one(
+            {"user_id": user.user_id, "currency": input_data.currency},
+            {"$inc": {"free_spins_remaining": -1}, "$set": {"updated_at": now_iso()}},
+        )
+        free_spins_remaining = max(free_spins_remaining - 1, 0)
+    else:
+        wallet_after_bet = await db.wallets.find_one_and_update(
+            {"user_id": user.user_id, currency_field: {"$gte": bet}},
+            {"$inc": {currency_field: -bet}, "$set": {"updated_at": now_iso()}},
+            projection={"_id": 0},
+            return_document=ReturnDocument.AFTER,
+        )
+        if not wallet_after_bet:
+            raise HTTPException(status_code=400, detail="Insufficient balance")
+        await record_transaction(user.user_id, "slot_bet", input_data.currency, -bet, wallet_after_bet[currency_field], "Flat-Mountain Royale wager")
 
     line_count = len(SLOT_PAYLINES)
     line_bet = bet / line_count
@@ -976,6 +1021,12 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
         if match_count < 5:
             next_row = SLOT_PAYLINES[line_index][match_count]
             reels_columns[match_count][next_row] = random.choice([s for s in SLOT_SYMBOLS if s != target and s != "WILD"])
+
+    # Bonus scatter tease/trigger: 3+ CROWN symbols anywhere awards free spins.
+    if not is_free_spin and random.random() < 0.12:
+        scatter_positions = random.sample([(col, row) for col in range(5) for row in range(3)], random.choice([2, 3, 3, 4]))
+        for col, row in scatter_positions:
+            reels_columns[col][row] = "CROWN"
 
     winning_lines = []
     win_amount = 0.0
@@ -1004,10 +1055,38 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
 
     grid = [[reels_columns[col][row] for col in range(5)] for row in range(3)]
     reels = grid[1]
-    win_amount = round(win_amount, 2)
+    base_win_amount = round(win_amount, 2)
+    win_amount = round(base_win_amount * bonus_multiplier, 2)
+    if bonus_multiplier > 1 and winning_lines:
+        for line in winning_lines:
+            line["win_amount"] = round(float(line["win_amount"]) * bonus_multiplier, 2)
+            line["bonus_multiplier"] = bonus_multiplier
     is_win = win_amount > 0
     is_jackpot = any(line["matches"] == 5 and line["symbol"] in ["SEVEN", "WILD"] for line in winning_lines)
     jackpot_meter = round(250000 + (await db.game_sessions.count_documents({"game": "flat_mountain_royale"}) * 137) % 750000, 2)
+    scatter_count = sum(1 for row in grid for symbol in row if symbol == "CROWN")
+    bonus_triggered = (not is_free_spin) and scatter_count >= 3
+    free_spins_awarded = 0
+    if bonus_triggered:
+        free_spins_awarded = 8 if scatter_count >= 4 else 5
+        await db.slot_bonus_rounds.update_one(
+            {"user_id": user.user_id, "currency": input_data.currency},
+            {
+                "$set": {
+                    "user_id": user.user_id,
+                    "currency": input_data.currency,
+                    "total_bet": bet,
+                    "bonus_multiplier": 2.0,
+                    "updated_at": now_iso(),
+                },
+                "$inc": {"free_spins_remaining": free_spins_awarded},
+                "$setOnInsert": {"created_at": now_iso()},
+            },
+            upsert=True,
+        )
+        free_spins_remaining += free_spins_awarded
+    if is_free_spin and free_spins_remaining <= 0:
+        await db.slot_bonus_rounds.delete_one({"user_id": user.user_id, "currency": input_data.currency, "free_spins_remaining": {"$lte": 0}})
     final_wallet = wallet_after_bet
     if win_amount > 0:
         final_wallet = await db.wallets.find_one_and_update(
@@ -1028,6 +1107,11 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
         "grid": grid,
         "winning_lines": winning_lines,
         "win_amount": win_amount,
+        "spin_type": "free" if is_free_spin else "paid",
+        "bonus_triggered": bonus_triggered,
+        "free_spins_awarded": free_spins_awarded,
+        "free_spins_remaining": free_spins_remaining,
+        "bonus_multiplier": bonus_multiplier,
         "is_jackpot": is_jackpot,
         "created_at": now_iso(),
     })
@@ -1035,6 +1119,12 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
     unit = "Sweeps Coins" if input_data.currency == "sc" else "Gold Coins"
     if is_jackpot:
         message = f"Royal jackpot! You won {win_amount:g} {unit}."
+    elif bonus_triggered:
+        message = f"Bonus unlocked! {free_spins_awarded} free spins awarded with 2x wins."
+    elif is_free_spin and is_win:
+        message = f"Free spin win! 2x bonus paid {win_amount:g} {unit}. {free_spins_remaining} free spins left."
+    elif is_free_spin:
+        message = f"Free spin complete. {free_spins_remaining} free spins left."
     elif is_win:
         line_text = "line" if len(winning_lines) == 1 else "lines"
         message = f"{len(winning_lines)} winning {line_text}! You won {win_amount:g} {unit}."
@@ -1048,6 +1138,11 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
         total_bet=bet,
         line_count=line_count,
         jackpot_meter=jackpot_meter,
+        spin_type="free" if is_free_spin else "paid",
+        bonus_triggered=bonus_triggered,
+        free_spins_awarded=free_spins_awarded,
+        free_spins_remaining=free_spins_remaining,
+        bonus_multiplier=bonus_multiplier,
         win_amount=win_amount,
         is_win=is_win,
         is_jackpot=is_jackpot,

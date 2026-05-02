@@ -55,7 +55,9 @@ type Redemption = {
 };
 type EligibilityConfig = { allowed_states: string[]; restricted_states: string[]; minimum_redemption_sc: number };
 type WinningLine = { line: number; pattern: number[]; symbol: string; matches: number; multiplier: number; win_amount: number };
-type SlotSpinResult = { reels: string[]; grid: string[][]; winning_lines: WinningLine[]; total_bet: number; line_count: number; jackpot_meter: number; win_amount: number; is_win: boolean; is_jackpot: boolean; message: string; wallet: Wallet };
+type SlotSpinResult = { reels: string[]; grid: string[][]; winning_lines: WinningLine[]; total_bet: number; line_count: number; jackpot_meter: number; spin_type: "paid" | "free"; bonus_triggered: boolean; free_spins_awarded: number; free_spins_remaining: number; bonus_multiplier: number; win_amount: number; is_win: boolean; is_jackpot: boolean; message: string; wallet: Wallet };
+type SlotBonusStatus = { free_spins_remaining: number; bonus_multiplier: number; currency?: "gc" | "sc" | null; total_bet?: number | null };
+type Celebration = { title: string; subtitle: string; type: "win" | "big" | "bonus" | "jackpot" } | null;
 type AdminSummary = {
   users: number;
   pending_redemptions: number;
@@ -142,6 +144,10 @@ export default function Index() {
   const [slotGrid, setSlotGrid] = useState(INITIAL_GRID);
   const [winningLines, setWinningLines] = useState<WinningLine[]>([]);
   const [jackpotMeter, setJackpotMeter] = useState(250000);
+  const [freeSpinsRemaining, setFreeSpinsRemaining] = useState(0);
+  const [bonusMultiplier, setBonusMultiplier] = useState(1);
+  const [bonusCurrency, setBonusCurrency] = useState<"gc" | "sc" | null>(null);
+  const [celebration, setCelebration] = useState<Celebration>(null);
   const [spinning, setSpinning] = useState(false);
   const [dailyReady, setDailyReady] = useState(true);
   const [dailyNext, setDailyNext] = useState<string | null>(null);
@@ -169,6 +175,8 @@ export default function Index() {
   const [stateConfirmed, setStateConfirmed] = useState(true);
   const [offsiteAgeConfirmed, setOffsiteAgeConfirmed] = useState(true);
   const pulse = useRef(new Animated.Value(1)).current;
+  const celebrateScale = useRef(new Animated.Value(0.6)).current;
+  const celebrateOpacity = useRef(new Animated.Value(0)).current;
   const googleProcessingRef = useRef(false);
 
   const currentBalance = currency === "gc" ? wallet?.gold_coins ?? 0 : wallet?.sweeps_coins ?? 0;
@@ -231,6 +239,20 @@ export default function Index() {
       setMessage(data.message);
     } catch {
       setDailyReady(true);
+    }
+  };
+
+  const loadSlotBonusStatus = async (authToken = token) => {
+    if (!authToken) return;
+    try {
+      const data: SlotBonusStatus = await apiFetch("/game/slots/bonus", {}, authToken);
+      setFreeSpinsRemaining(data.free_spins_remaining || 0);
+      setBonusMultiplier(data.bonus_multiplier || 1);
+      setBonusCurrency(data.currency || null);
+    } catch {
+      setFreeSpinsRemaining(0);
+      setBonusMultiplier(1);
+      setBonusCurrency(null);
     }
   };
 
@@ -298,6 +320,7 @@ export default function Index() {
       await loadPackages();
       await loadEligibility();
       await loadDailyBonusStatus(payload.token);
+      await loadSlotBonusStatus(payload.token);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Google sign-in failed.");
     } finally {
@@ -329,6 +352,7 @@ export default function Index() {
         await loadPackages();
         await loadEligibility();
         await loadDailyBonusStatus(savedToken);
+        await loadSlotBonusStatus(savedToken);
         const checkoutSessionId = getCheckoutSessionId();
         if (checkoutSessionId) await confirmPayment(checkoutSessionId, savedToken);
       } catch {
@@ -376,6 +400,21 @@ export default function Index() {
     ).start();
   }, [pulse]);
 
+  const showCelebration = (next: Celebration) => {
+    if (!next) return;
+    setCelebration(next);
+    celebrateScale.setValue(0.6);
+    celebrateOpacity.setValue(0);
+    Animated.sequence([
+      Animated.parallel([
+        Animated.spring(celebrateScale, { toValue: 1, friction: 5, tension: 90, useNativeDriver: true }),
+        Animated.timing(celebrateOpacity, { toValue: 1, duration: 220, useNativeDriver: true }),
+      ]),
+      Animated.delay(1450),
+      Animated.timing(celebrateOpacity, { toValue: 0, duration: 320, useNativeDriver: true }),
+    ]).start(() => setCelebration(null));
+  };
+
   const authSubmit = async () => {
     Keyboard.dismiss();
     setBusy(true);
@@ -391,6 +430,7 @@ export default function Index() {
       await loadPackages();
       await loadEligibility();
       await loadDailyBonusStatus(data.token);
+      await loadSlotBonusStatus(data.token);
       setMessage(authMode === "login" ? "Welcome back to the casino floor." : "Account created with starter coins.");
     } catch (error) {
       const rawMessage = error instanceof Error ? error.message : "Authentication failed.";
@@ -469,10 +509,22 @@ export default function Index() {
         setSlotGrid(data.grid);
         setWinningLines(data.winning_lines || []);
         setJackpotMeter(data.jackpot_meter || jackpotMeter);
+        setFreeSpinsRemaining(data.free_spins_remaining || 0);
+        setBonusMultiplier(data.bonus_multiplier || 1);
+        setBonusCurrency(data.free_spins_remaining > 0 ? currency : null);
         setWallet(data.wallet);
         setMessage(data.message);
         setSpinning(false);
         await Haptics.notificationAsync(data.is_win ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+        if (data.bonus_triggered) {
+          showCelebration({ title: "BONUS!", subtitle: `${data.free_spins_awarded} FREE SPINS • 2X WINS`, type: "bonus" });
+        } else if (data.is_jackpot) {
+          showCelebration({ title: "JACKPOT!", subtitle: `${data.win_amount.toLocaleString()} ${currency.toUpperCase()}`, type: "jackpot" });
+        } else if (data.win_amount >= Number(bet || 0) * 10) {
+          showCelebration({ title: "BIG WIN", subtitle: `${data.win_amount.toLocaleString()} ${currency.toUpperCase()}`, type: "big" });
+        } else if (data.is_win) {
+          showCelebration({ title: data.spin_type === "free" ? "FREE SPIN WIN" : "WIN", subtitle: `${data.win_amount.toLocaleString()} ${currency.toUpperCase()}`, type: "win" });
+        }
         await loadTransactions();
       }, 1200);
     } catch (error) {
@@ -675,6 +727,12 @@ export default function Index() {
                   <Text style={styles.jackpotValue}>{jackpotMeter.toLocaleString(undefined, { maximumFractionDigits: 0 })}</Text>
                 </View>
               </View>
+              {freeSpinsRemaining > 0 && bonusCurrency === currency && (
+                <Animated.View style={[styles.freeSpinBanner, { transform: [{ scale: pulse }] }]}> 
+                  <MaterialCommunityIcons name="star-four-points" size={20} color="#08080A" />
+                  <Text style={styles.freeSpinBannerText}>{freeSpinsRemaining} FREE SPINS ACTIVE • {bonusMultiplier}X WINS</Text>
+                </Animated.View>
+              )}
               <View style={styles.slotCabinet}>
                 <LinearGradient colors={["#3A0F12", "#111118", "#050507"]} style={styles.slotMachineFrame}>
                   <View style={styles.slotMarquee}>
@@ -693,10 +751,11 @@ export default function Index() {
                     ))}
                   </View>
                   <View style={styles.machineFooter}>
-                    <Text style={styles.machineFooterText}>BET {Number(bet || 0).toLocaleString()} {currency.toUpperCase()}</Text>
+                    <Text style={styles.machineFooterText}>{freeSpinsRemaining > 0 && bonusCurrency === currency ? "FREE SPIN" : `BET ${Number(bet || 0).toLocaleString()} ${currency.toUpperCase()}`}</Text>
                     <Text style={styles.machineFooterText}>10 LINES</Text>
                   </View>
                 </LinearGradient>
+                {celebration && <CelebrationOverlay celebration={celebration} scale={celebrateScale} opacity={celebrateOpacity} />}
                 <Text style={[styles.slotMessage, winningLines.length > 0 && styles.winMessage]}>{message}</Text>
                 <PaylineSummary lines={winningLines} currency={currency} />
               </View>
@@ -725,7 +784,7 @@ export default function Index() {
               </View>
 
               <Pressable testID="spin-button" disabled={spinning} onPress={spin} style={({ pressed }) => [styles.spinButton, pressed && styles.pressed, spinning && styles.disabled]}>
-                <Text style={styles.spinButtonText}>{spinning ? "SPINNING" : "SPIN"}</Text>
+                <Text style={styles.spinButtonText}>{spinning ? "SPINNING" : freeSpinsRemaining > 0 && bonusCurrency === currency ? "FREE SPIN" : "SPIN"}</Text>
               </Pressable>
             </View>
           )}
@@ -989,6 +1048,24 @@ function PaylineSummary({ lines, currency }: { lines: WinningLine[]; currency: "
   );
 }
 
+function CelebrationOverlay({ celebration, scale, opacity }: { celebration: NonNullable<Celebration>; scale: Animated.Value; opacity: Animated.Value }) {
+  const colors = celebration.type === "bonus" ? ["#00E5FF", "#D4AF37"] : celebration.type === "jackpot" ? ["#FF1744", "#D4AF37"] : ["#D4AF37", "#FFFFFF"];
+  return (
+    <Animated.View pointerEvents="none" style={[styles.celebrationOverlay, { opacity, transform: [{ scale }] }]}> 
+      <View style={styles.confettiRow}>
+        {[0, 1, 2, 3, 4, 5].map((dot) => <View key={dot} style={[styles.confettiDot, { backgroundColor: colors[dot % 2] }]} />)}
+      </View>
+      <LinearGradient colors={["rgba(8,8,10,0.94)", "rgba(80,12,16,0.9)"]} style={styles.celebrationCard}>
+        <Text style={styles.celebrationTitle}>{celebration.title}</Text>
+        <Text style={styles.celebrationSubtitle}>{celebration.subtitle}</Text>
+      </LinearGradient>
+      <View style={styles.confettiRowBottom}>
+        {[0, 1, 2, 3, 4, 5, 6].map((dot) => <View key={dot} style={[styles.confettiDotSmall, { backgroundColor: colors[(dot + 1) % 2] }]} />)}
+      </View>
+    </Animated.View>
+  );
+}
+
 function AdminMetric({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.adminMetric}>
@@ -1065,6 +1142,8 @@ const styles = StyleSheet.create({
   jackpotBadge: { minWidth: 108, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 12, backgroundColor: "#1F1F26", borderWidth: 1, borderColor: "rgba(212,175,55,0.38)", alignItems: "center" },
   jackpotLabel: { color: "#D4AF37", fontSize: 10, fontWeight: "900", letterSpacing: 2 },
   jackpotValue: { color: "#FFFFFF", fontWeight: "900", fontSize: 15, marginTop: 2 },
+  freeSpinBanner: { minHeight: 46, borderRadius: 999, backgroundColor: "#D4AF37", paddingHorizontal: 16, marginBottom: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
+  freeSpinBannerText: { color: "#08080A", fontWeight: "900", letterSpacing: 1.2, fontSize: 12 },
   slotCabinet: { borderRadius: 28, backgroundColor: "#08080A", borderWidth: 1, borderColor: "rgba(212,175,55,0.35)", padding: 10, alignItems: "center" },
   slotMachineFrame: { width: "100%", borderRadius: 24, padding: 12, borderWidth: 2, borderColor: "#D4AF37", shadowColor: "#D4AF37", shadowOpacity: 0.25, shadowRadius: 14 },
   slotMarquee: { minHeight: 38, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.35)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, marginBottom: 12 },
@@ -1083,6 +1162,14 @@ const styles = StyleSheet.create({
   paylinePanel: { alignSelf: "stretch", borderRadius: 18, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.18)", padding: 14, marginTop: 12 },
   paylineTitle: { color: "#FFFFFF", fontWeight: "900", fontSize: 15 },
   paylineCopy: { color: "#A1A1AA", marginTop: 6, lineHeight: 19, fontSize: 13 },
+  celebrationOverlay: { position: "absolute", top: 92, left: 18, right: 18, zIndex: 20, alignItems: "center" },
+  celebrationCard: { width: "100%", borderRadius: 24, paddingVertical: 24, paddingHorizontal: 16, alignItems: "center", borderWidth: 2, borderColor: "#D4AF37" },
+  celebrationTitle: { color: "#D4AF37", fontSize: 36, fontWeight: "900", letterSpacing: 3, textAlign: "center" },
+  celebrationSubtitle: { color: "#FFFFFF", fontSize: 15, fontWeight: "900", marginTop: 8, textAlign: "center", letterSpacing: 1 },
+  confettiRow: { flexDirection: "row", gap: 12, marginBottom: -8, zIndex: 21 },
+  confettiRowBottom: { flexDirection: "row", gap: 10, marginTop: -8, zIndex: 21 },
+  confettiDot: { width: 12, height: 22, borderRadius: 6, transform: [{ rotate: "24deg" }] },
+  confettiDotSmall: { width: 9, height: 18, borderRadius: 5, transform: [{ rotate: "-18deg" }] },
   currencySwitch: { flexDirection: "row", backgroundColor: "#141419", borderRadius: 18, padding: 5, marginTop: 18, borderWidth: 1, borderColor: "rgba(212,175,55,0.16)" },
   currencyButton: { flex: 1, minHeight: 48, alignItems: "center", justifyContent: "center", borderRadius: 14 },
   currencyActiveGold: { backgroundColor: "#FFDF00" },
