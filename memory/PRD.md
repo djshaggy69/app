@@ -40,7 +40,7 @@ Build a mobile-first social casino app. Features: dual-currency (Gold Coins GC +
 
 ## Games Implemented
 1. **Gold Mine Royale** — 5x3 slots with free spins, auto-spin, turbo mode
-2. **Fishing Royale Live** — multiplayer 4-seat arena, swimming fish animations, cannon projectiles
+2. **Fishing Royale Live** — multiplayer 4-seat arena, layered reef backdrop with caustics/bubbles, upgraded fish/turtle/shark/crab art, smooth swim motion, cannon projectiles
 3. **Live Blackjack** — multiplayer tables, hit/stand/double, dealer AI
 4. **Live Roulette** — American wheel (0+00), shared table, all inside+outside bet types, SVG wheel animation
 5. **Three Card Poker** — Pair Plus side bet, play/fold vs dealer, dealer qualification rule
