@@ -5,6 +5,7 @@ import FishingGame from "../src/games/FishingGame";
 import SlotsGame from "../src/games/SlotsGame";
 import RouletteGame from "../src/games/RouletteGame";
 import PokerGame from "../src/games/PokerGame";
+import SoundManager from "../src/utils/SoundManager";
 import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
@@ -198,8 +199,16 @@ export default function Index() {
   const celebrateScale = useRef(new Animated.Value(0.6)).current;
   const celebrateOpacity = useRef(new Animated.Value(0)).current;
   const googleProcessingRef = useRef(false);
+  const [muted, setMuted] = useState(false);
 
   const currentBalance = currency === "gc" ? wallet?.gold_coins ?? 0 : wallet?.sweeps_coins ?? 0;
+
+  const toggleMute = async () => {
+    const m = !muted;
+    setMuted(m);
+    SoundManager.setMuted(m);
+    await AsyncStorage.setItem("casino_muted", String(m));
+  };
 
   const apiFetch = async (path: string, options: RequestInit = {}, authToken = token) => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -406,6 +415,11 @@ export default function Index() {
 
   useEffect(() => {
     const boot = async () => {
+      // Init sound system + load mute preference
+      const savedMute = await AsyncStorage.getItem("casino_muted");
+      if (savedMute === "true") { setMuted(true); SoundManager.setMuted(true); }
+      SoundManager.init();
+
       const sessionId = getGoogleSessionId();
       if (sessionId) {
         await processGoogleSession(sessionId);
@@ -569,6 +583,7 @@ export default function Index() {
     setSpinning(true);
     setMessage("The mountain reels are spinning...");
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    SoundManager.playSpinStart();
     setWinningLines([]);
     const spinTimer = setInterval(() => {
       setSlotGrid(randomSlotGrid());
@@ -590,6 +605,13 @@ export default function Index() {
         setMessage(data.message);
         setSpinning(false);
         await Haptics.notificationAsync(data.is_win ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
+        if (data.is_jackpot || data.bonus_triggered || data.win_amount >= Number(bet || 0) * 10) {
+          SoundManager.playBigWin();
+        } else if (data.is_win) {
+          SoundManager.playWin();
+        } else {
+          SoundManager.playLose();
+        }
         if (data.bonus_triggered) {
           showCelebration({ title: "BONUS!", subtitle: `${data.free_spins_awarded} FREE SPINS • 2X WINS`, type: "bonus" });
         } else if (data.is_jackpot) {
@@ -613,6 +635,7 @@ export default function Index() {
     if (fishingBusy || !fishingRoom) return;
     setFishingBusy(true);
     setFishingHit({ fishId, hit: false });
+    SoundManager.playCannon();
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     try {
       const data = await apiFetch("/game/fishing/shoot", {
@@ -624,6 +647,7 @@ export default function Index() {
       setFishingMessage(data.message);
       setFishingHit({ fishId, hit: data.hit });
       if (data.hit) {
+        SoundManager.playFishCatch();
         showCelebration({ title: "CATCH!", subtitle: `+${data.win_amount.toLocaleString()} ${currency.toUpperCase()}`, type: data.win_amount >= Number(fishingBet) * 5 ? "big" : "win" });
         await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       } else {
@@ -896,9 +920,14 @@ export default function Index() {
             <Text style={styles.welcome}>Welcome back</Text>
             <Text style={styles.playerName}>{user.name}</Text>
           </View>
-          <Pressable testID="logout-button" onPress={logout} style={styles.iconButton}>
-            <Ionicons name="log-out-outline" size={22} color="#D4AF37" />
-          </Pressable>
+          <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
+            <Pressable testID="mute-toggle" onPress={toggleMute} style={styles.iconButton}>
+              <Ionicons name={muted ? "volume-mute-outline" : "volume-medium-outline"} size={22} color="#D4AF37" />
+            </Pressable>
+            <Pressable testID="logout-button" onPress={logout} style={styles.iconButton}>
+              <Ionicons name="log-out-outline" size={22} color="#D4AF37" />
+            </Pressable>
+          </View>
         </View>
 
         <View style={styles.walletRow}>

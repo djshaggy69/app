@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
+import SoundManager from "../utils/SoundManager";
 import {
   View,
   Text,
@@ -649,6 +650,7 @@ export default function BlackjackGame({
   const placeBet = useCallback(async () => {
     if (!room?.room_id) return;
     setBusy(true);
+    SoundManager.playChip();
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
       const data = await bjFetch("/game/blackjack/bet", {
@@ -661,6 +663,7 @@ export default function BlackjackGame({
       });
       setRoom(data);
       if (data.wallet) setWallet(data.wallet);
+      if (data.status === "playing") SoundManager.playCardDeal();
       setMessage(
         data.status === "playing" ? "Cards dealt! Make your move." : "Bet placed."
       );
@@ -676,6 +679,7 @@ export default function BlackjackGame({
       if (!room?.room_id) return;
       setBusy(true);
       await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      if (action !== "stand") SoundManager.playCardDeal();
       try {
         const data = await bjFetch(`/game/blackjack/${action}`, {
           method: "POST",
@@ -697,6 +701,7 @@ export default function BlackjackGame({
           ) {
             const winLabel =
               me.status === "blackjack" ? "BLACKJACK!" : "YOU WIN!";
+            SoundManager.playBigWin();
             showCelebration({
               title: winLabel,
               subtitle: `+${me.winnings.toLocaleString()} ${me.currency.toUpperCase()}`,
@@ -714,6 +719,7 @@ export default function BlackjackGame({
               Haptics.NotificationFeedbackType.Warning
             );
           } else {
+            SoundManager.playLose();
             setMessage("Dealer wins this round.");
             await Haptics.notificationAsync(
               Haptics.NotificationFeedbackType.Error

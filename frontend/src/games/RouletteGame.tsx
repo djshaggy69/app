@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
+import SoundManager from "../utils/SoundManager";
 import {
   Animated,
   View,
@@ -287,6 +288,7 @@ export default function RouletteGame({
 
   const placeBet = async (betType: string, value?: string) => {
     if (!room || room.status !== "betting") return;
+    SoundManager.playChip();
     try {
       const d = await apiFetch("/game/roulette/bet", {
         method: "POST",
@@ -311,6 +313,7 @@ export default function RouletteGame({
     const myPlayer = room.players?.find((p: any) => p.bets?.length > 0);
     if (!myPlayer) { setMessage("Place at least one bet first!"); return; }
     setSpinning(true);
+    SoundManager.playRouletteBall();
     // Animate wheel spinning
     const totalRotations = 5 + Math.random() * 3;
     spinRotations.current += totalRotations;
@@ -329,12 +332,15 @@ export default function RouletteGame({
         // Find if user won
         const myRes = d.room.players?.find((p: any) => p.user_id);
         if (myRes && myRes.net > 0) {
+          SoundManager.playWin();
           setCelebration({ title: `+${myRes.winnings.toFixed(0)} ${currency.toUpperCase()}`, subtitle: `${wn} • ${d.winning_color.toUpperCase()}`, type: "win" });
           Animated.sequence([
             Animated.spring(celebScale, { toValue: 1.15, useNativeDriver: true }),
             Animated.spring(celebScale, { toValue: 1, useNativeDriver: true }),
           ]).start();
           setTimeout(() => setCelebration(null), 3500);
+        } else {
+          SoundManager.playLose();
         }
         setMessage(d.message);
         setMyBets([]);

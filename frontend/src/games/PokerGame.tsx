@@ -1,4 +1,5 @@
 import React, { useEffect, useState, useCallback } from "react";
+import SoundManager from "../utils/SoundManager";
 import {
   View,
   Text,
@@ -160,6 +161,7 @@ export default function PokerGame({
   const placeBet = async () => {
     if (!room || busy) return;
     setBusy(true);
+    SoundManager.playChip();
     try {
       const ante = parseFloat(anteInput) || 0;
       const pp = parseFloat(pairPlusInput) || 0;
@@ -177,7 +179,12 @@ export default function PokerGame({
     setBusy(true);
     try {
       const d = await apiFetch("/game/poker/deal", { method: "POST", body: JSON.stringify({ room_id: room.room_id }) });
-      setRoom(d.room); setWalletState(d.wallet); setMessage(d.message || "Cards dealt!");
+      setRoom(d.room); setWalletState(d.wallet);
+      // Staggered card deal sounds
+      SoundManager.playCardDeal();
+      setTimeout(() => SoundManager.playCardDeal(), 150);
+      setTimeout(() => SoundManager.playCardDeal(), 300);
+      setMessage(d.message || "Cards dealt!");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Deal failed"); }
     setBusy(false);
   };
@@ -191,8 +198,11 @@ export default function PokerGame({
       if (d.room.status === "resolved") {
         const me = d.room.players?.find((p: any) => p.winnings > 0);
         if (me && me.winnings > 0) {
+          SoundManager.playWin();
           setCelebration({ title: `+${me.winnings.toFixed(0)} ${currency.toUpperCase()}`, subtitle: me.outcome?.replace("_"," ").toUpperCase() || "WIN", type: "win" });
           setTimeout(() => setCelebration(null), 3500);
+        } else {
+          SoundManager.playLose();
         }
         setMessage(d.room.dealer_hand_rank ? `Dealer: ${d.room.dealer_hand_rank} ${d.room.dealer_qualifies ? "✓" : "(No qualify)"}` : "Round complete!");
       } else {
