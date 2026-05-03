@@ -9,6 +9,7 @@ from pydantic import BaseModel, EmailStr, Field
 from typing import Literal
 import uuid
 from datetime import datetime, timezone, timedelta
+from collections import Counter
 import random
 import bcrypt
 import jwt
@@ -2406,7 +2407,7 @@ async def get_roulette_room(room_id: str, user: UserResponse = Depends(current_u
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-# THREE CARD POKER
+# FIVE CARD STUD
 # ══════════════════════════════════════════════════════════════════════════════
 
 CARD_RANKS_TCP = ['2','3','4','5','6','7','8','9','T','J','Q','K','A']
@@ -2419,30 +2420,58 @@ def tcp_generate_deck():
     return [f"{r}{s}" for r in CARD_RANKS_TCP for s in CARD_SUITS_TCP]
 
 def tcp_evaluate(cards: list) -> tuple:
-    ranks = sorted([RANK_VAL_TCP[c[0]] for c in cards], reverse=True)
+    ranks = [RANK_VAL_TCP[c[0]] for c in cards]
     suits = [c[1] for c in cards]
+    ranks_sorted = sorted(ranks, reverse=True)
+    counts = Counter(ranks)
+    count_groups = sorted(counts.items(), key=lambda x: (x[1], x[0]), reverse=True)
     is_flush = len(set(suits)) == 1
-    sr = sorted(ranks)
-    is_straight = (len(set(sr)) == 3 and sr[2] - sr[0] == 2)
-    if set(ranks) == {14, 3, 2}: is_straight = True; ranks = [3, 2, 1]
-    is_toak = ranks[0] == ranks[1] == ranks[2]
-    is_pair = len(set(ranks)) == 2
-    if is_flush and is_straight: return ("Straight Flush", 6, ranks)
-    if is_toak: return ("Three of a Kind", 5, ranks)
-    if is_straight: return ("Straight", 4, ranks)
-    if is_flush: return ("Flush", 3, ranks)
-    if is_pair: return ("Pair", 2, ranks)
-    return ("High Card", 1, ranks)
+
+    unique_ranks = sorted(set(ranks))
+    is_straight = len(unique_ranks) == 5 and max(unique_ranks) - min(unique_ranks) == 4
+    straight_high = max(unique_ranks) if is_straight else 0
+    # Wheel straight A-5
+    if set(unique_ranks) == {14, 2, 3, 4, 5}:
+        is_straight = True
+        straight_high = 5
+
+    if is_straight and is_flush:
+        return ("Straight Flush", 8, [straight_high])
+    if count_groups[0][1] == 4:
+        quad = count_groups[0][0]
+        kicker = max([r for r in ranks if r != quad])
+        return ("Four of a Kind", 7, [quad, kicker])
+    if count_groups[0][1] == 3 and count_groups[1][1] == 2:
+        return ("Full House", 6, [count_groups[0][0], count_groups[1][0]])
+    if is_flush:
+        return ("Flush", 5, ranks_sorted)
+    if is_straight:
+        return ("Straight", 4, [straight_high])
+    if count_groups[0][1] == 3:
+        trips = count_groups[0][0]
+        kickers = sorted([r for r in ranks if r != trips], reverse=True)
+        return ("Three of a Kind", 3, [trips] + kickers)
+    if count_groups[0][1] == 2 and count_groups[1][1] == 2:
+        pair_high = max(count_groups[0][0], count_groups[1][0])
+        pair_low = min(count_groups[0][0], count_groups[1][0])
+        kicker = max([r for r in ranks if r not in (pair_high, pair_low)])
+        return ("Two Pair", 2, [pair_high, pair_low, kicker])
+    if count_groups[0][1] == 2:
+        pair = count_groups[0][0]
+        kickers = sorted([r for r in ranks if r != pair], reverse=True)
+        return ("One Pair", 1, [pair] + kickers)
+    return ("High Card", 0, ranks_sorted)
 
 def tcp_compare(h1: tuple, h2: tuple) -> int:
-    if h1[1] != h2[1]: return 1 if h1[1] > h2[1] else -1
+    if h1[1] != h2[1]:
+        return 1 if h1[1] > h2[1] else -1
     for v1, v2 in zip(h1[2], h2[2]):
-        if v1 != v2: return 1 if v1 > v2 else -1
+        if v1 != v2:
+            return 1 if v1 > v2 else -1
     return 0
 
 def tcp_dealer_qualifies(hand: tuple) -> bool:
-    if hand[1] > 1: return True
-    return hand[2][0] >= 12  # Q-high or better
+    return True
 
 async def tcp_resolve_room(room: dict):
     players = room.get("players", [])
@@ -2453,52 +2482,33 @@ async def tcp_resolve_room(room: dict):
     room["dealer_hand_rank"] = dealer_eval[0]
     room["dealer_qualifies"] = d_qualifies
     for player in players:
-        if player["status"] not in ["play", "fold"]: continue
+        if player["status"] not in ["bet", "dealt", "play", "fold"]:
+            continue
         hand = player.get("hand", [])
         ante = float(player.get("ante", 0))
-        pair_plus = float(player.get("pair_plus", 0))
-        play_bet = float(player.get("play_bet", 0))
         currency = player.get("currency", "gc")
         wallet_field = "gold_coins" if currency == "gc" else "sweeps_coins"
         total_credit = 0.0
-        # Pair Plus (always resolved regardless of fold)
-        if pair_plus > 0:
-            p_eval = tcp_evaluate(hand) if hand else ("High Card", 1, [0,0,0])
-            pp_mult = PAIR_PLUS_PAY.get(p_eval[0], 0)
-            if pp_mult > 0:
-                total_credit += pair_plus * (pp_mult + 1)
-                player["pair_plus_result"] = f"{p_eval[0]} pays {pp_mult}:1"
-            else:
-                player["pair_plus_result"] = f"{p_eval[0]} — no Pair Plus"
-        if player["status"] == "fold":
-            player["outcome"] = "fold"
-            player["winnings"] = total_credit
+
+        player_eval = tcp_evaluate(hand)
+        player["hand_rank"] = player_eval[0]
+        result = tcp_compare(player_eval, dealer_eval)
+        if result > 0:
+            total_credit = ante * 2
+            player["outcome"] = "win"
+        elif result < 0:
+            player["outcome"] = "lose"
         else:
-            player_eval = tcp_evaluate(hand)
-            player["hand_rank"] = player_eval[0]
-            if not d_qualifies:
-                # Ante pays 1:1, play bet returned
-                total_credit += ante * 2 + play_bet
-                player["outcome"] = "dealer_no_qualify"
-            else:
-                result = tcp_compare(player_eval, dealer_eval)
-                if result > 0:
-                    # Player wins both
-                    ante_bonus = ANTE_BONUS_PAY.get(player_eval[0], 0)
-                    total_credit += (ante + play_bet) * 2 + ante * ante_bonus
-                    player["outcome"] = "win"
-                elif result < 0:
-                    player["outcome"] = "lose"
-                else:
-                    total_credit += ante + play_bet
-                    player["outcome"] = "push"
+            total_credit = ante
+            player["outcome"] = "push"
+
         player["winnings"] = round(total_credit, 2)
         if total_credit > 0:
             res = await db.wallets.find_one_and_update(
                 {"user_id": player["user_id"]}, {"$inc": {wallet_field: total_credit}},
                 return_document=ReturnDocument.AFTER
             )
-            await record_transaction(player["user_id"], "poker_win", currency, total_credit, res[wallet_field], f"3CP {player.get('outcome')}")
+            await record_transaction(player["user_id"], "poker_win", currency, total_credit, res[wallet_field], f"5CS {player.get('outcome')}")
     room["dealer_hand_rank"] = dealer_eval[0]
     room["status"] = "resolved"
     return room
@@ -2522,7 +2532,7 @@ class PokerRoomRequest(BaseModel):
 async def ensure_poker_tables():
     if await db.poker_rooms.count_documents({}) == 0:
         await db.poker_rooms.insert_many([
-            {"room_id": f"poker_{i}", "name": f"Three Card Poker {i}", "status": "waiting",
+            {"room_id": f"poker_{i}", "name": f"Five Card Stud {i}", "status": "waiting",
              "players": [], "dealer_hand": [], "dealer_hand_rank": None, "dealer_qualifies": None,
              "max_players": 4, "updated_at": now_iso()} for i in range(1, 4)
         ])
@@ -2671,50 +2681,22 @@ async def poker_deal(input_data: PokerRoomRequest, user: UserResponse = Depends(
     random.shuffle(deck)
     idx = 0
     for p in bet_players:
-        p["hand"] = deck[idx:idx+3]; idx += 3
+        p["hand"] = deck[idx:idx+5]; idx += 5
         p["status"] = "dealt"
         p["last_seen"] = now_iso()
-    dealer_hand = deck[idx:idx+3]
-    await db.poker_rooms.update_one({"room_id": room["room_id"]},
-        {"$set": {"status": "dealt", "players": players, "dealer_hand": dealer_hand, "dealer_hand_rank": None, "dealer_qualifies": None, "updated_at": now_iso()}})
-    room.update({"status": "dealt", "players": players, "dealer_hand": dealer_hand})
+    dealer_hand = deck[idx:idx+5]
+    room.update({"status": "dealt", "players": players, "dealer_hand": dealer_hand, "dealer_hand_rank": None, "dealer_qualifies": True})
+    room = await tcp_resolve_room(room)
+    await db.poker_rooms.update_one(
+        {"room_id": room["room_id"]},
+        {"$set": {"status": room["status"], "players": room["players"], "dealer_hand": room["dealer_hand"], "dealer_hand_rank": room.get("dealer_hand_rank"), "dealer_qualifies": room.get("dealer_qualifies"), "updated_at": now_iso()}}
+    )
     wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
-    return {"room": room, "wallet": wallet, "message": "Cards dealt! Play or Fold?"}
+    return {"room": room, "wallet": wallet, "message": "Cards dealt! Final result above."}
 
 @api_router.post("/game/poker/action")
 async def poker_action(input_data: PokerActionRequest, user: UserResponse = Depends(current_user)):
-    room = await db.poker_rooms.find_one({"room_id": input_data.room_id}, {"_id": 0})
-    if not room: raise HTTPException(status_code=404, detail="Room not found")
-    if room["status"] != "dealt": raise HTTPException(status_code=400, detail="Not in dealt phase")
-    players = room.get("players", [])
-    player = next((p for p in players if p["user_id"] == user.user_id), None)
-    if not player or player.get("status") != "dealt": raise HTTPException(status_code=400, detail="Action not allowed")
-    if input_data.action == "play":
-        # Deduct play bet (= ante amount)
-        play_amt = float(player["ante"])
-        wallet_field = "gold_coins" if player["currency"] == "gc" else "sweeps_coins"
-        res = await db.wallets.find_one_and_update(
-            {"user_id": user.user_id, wallet_field: {"$gte": play_amt}},
-            {"$inc": {wallet_field: -play_amt}}, return_document=ReturnDocument.AFTER
-        )
-        if not res: raise HTTPException(status_code=400, detail="Insufficient balance for play bet")
-        await record_transaction(user.user_id, "poker_play_bet", player["currency"], -play_amt, res[wallet_field], "3CP play bet")
-        player["play_bet"] = play_amt
-    player["status"] = input_data.action  # "play" or "fold"
-    player["last_seen"] = now_iso()
-    # Check if all dealt players have acted
-    all_acted = all(p.get("status") in ["play", "fold"] for p in players if p.get("status") in ["dealt", "play", "fold"])
-    if all_acted and any(p.get("status") in ["play", "fold"] for p in players):
-        room["players"] = players
-        room = await tcp_resolve_room(room)
-        await db.poker_rooms.update_one({"room_id": room["room_id"]},
-            {"$set": {"status": room["status"], "players": room["players"], "dealer_hand_rank": room.get("dealer_hand_rank"),
-                      "dealer_qualifies": room.get("dealer_qualifies"), "updated_at": now_iso()}})
-    else:
-        await db.poker_rooms.update_one({"room_id": room["room_id"]}, {"$set": {"players": players, "updated_at": now_iso()}})
-        room["players"] = players
-    wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
-    return {"room": room, "wallet": wallet, "message": f"{input_data.action.capitalize()} action recorded"}
+    raise HTTPException(status_code=400, detail="Five Card Stud resolves automatically after deal")
 
 @api_router.get("/game/poker/room/{room_id}")
 async def get_poker_room(room_id: str, user: UserResponse = Depends(current_user)):

@@ -20,13 +20,7 @@ import type { Wallet, Celebration } from "../types";
 // ─── Constants ────────────────────────────────────────────────────────────────
 const SUIT_SYMBOLS: Record<string, string> = { s: "♠", h: "♥", d: "♦", c: "♣" };
 const SUIT_COLORS: Record<string, string> = { s: "#FFFFFF", h: "#FF4444", d: "#FF4444", c: "#FFFFFF" };
-const PAIR_PLUS_TABLE = [
-  { hand: "Straight Flush", pays: "40:1" },
-  { hand: "Three of a Kind", pays: "30:1" },
-  { hand: "Straight", pays: "6:1" },
-  { hand: "Flush", pays: "3:1" },
-  { hand: "Pair", pays: "1:1" },
-];
+const STUD_INFO = "Five-card stud showdown. Winner pays 1:1.";
 
 // ─── Card Component ───────────────────────────────────────────────────────────
 function PokerCard({ card, faceDown = false }: { card: string; faceDown?: boolean }) {
@@ -61,8 +55,8 @@ function HandDisplay({ cards, label, faceDown = false, handRank }: { cards: stri
       <Text style={styles.handLabel}>{label}</Text>
       {handRank && <Text style={styles.handRankText}>{handRank}</Text>}
       <View style={styles.handCards}>
-        {cards.length === 0
-          ? Array.from({ length: 3 }).map((_, i) => <View key={i} style={[styles.card, styles.cardEmpty]} />)
+      {cards.length === 0
+          ? Array.from({ length: 5 }).map((_, i) => <View key={i} style={[styles.card, styles.cardEmpty]} />)
           : cards.map((c, i) => <PokerCard key={i} card={c} faceDown={faceDown && i === 0} />)}
       </View>
     </View>
@@ -77,7 +71,7 @@ function PokerTableCard({ table, onJoin }: { table: any; onJoin: () => void }) {
         <View style={styles.tableCardHeader}>
           <View>
             <Text style={styles.tableName}>{table.name}</Text>
-            <Text style={styles.tableMeta}>{table.player_count}/{table.max_players} seated • Pair Plus available</Text>
+            <Text style={styles.tableMeta}>{table.player_count}/{table.max_players} seated • Five Card Stud</Text>
           </View>
           <View style={[styles.statusPill, { backgroundColor: table.status === "resolved" ? "#D4AF37" : table.status === "waiting" ? "#10B981" : "#9B5CFF" }]}>
             <Text style={styles.statusText}>{table.status === "waiting" ? "OPEN" : table.status.toUpperCase()}</Text>
@@ -91,17 +85,19 @@ function PokerTableCard({ table, onJoin }: { table: any; onJoin: () => void }) {
   );
 }
 
-// ─── Main Three Card Poker Game ───────────────────────────────────────────────
+// ─── Main Five Card Stud Game ───────────────────────────────────────────────
 export default function PokerGame({
   wallet,
   onBack,
   token: tokenProp,
   setWallet: setWalletProp,
+  userId,
 }: {
   wallet: Wallet;
   onBack: () => void;
   token?: string;
   setWallet?: (w: Wallet) => void;
+  userId?: string;
 }) {
   const insets = useSafeAreaInsets();
   const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || "";
@@ -113,7 +109,6 @@ export default function PokerGame({
   const setWalletState = (w: Wallet) => { setWalletStateInner(w); setWalletProp?.(w); };
   const [currency, setCurrency] = useState<"gc" | "sc">("gc");
   const [anteInput, setAnteInput] = useState("100");
-  const [pairPlusInput, setPairPlusInput] = useState("50");
   const [message, setMessage] = useState("Choose a table to start playing!");
   const [busy, setBusy] = useState(false);
   const [celebration, setCelebration] = useState<Celebration>(null);
@@ -164,10 +159,9 @@ export default function PokerGame({
     SoundManager.playChip();
     try {
       const ante = parseFloat(anteInput) || 0;
-      const pp = parseFloat(pairPlusInput) || 0;
       const d = await apiFetch("/game/poker/bet", {
         method: "POST",
-        body: JSON.stringify({ room_id: room.room_id, ante, pair_plus: pp, currency }),
+        body: JSON.stringify({ room_id: room.room_id, ante, pair_plus: 0, currency }),
       });
       setRoom(d.room); setWalletState(d.wallet); setMessage(d.message || "Ante placed!");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Bet failed"); }
@@ -184,7 +178,19 @@ export default function PokerGame({
       SoundManager.playCardDeal();
       setTimeout(() => SoundManager.playCardDeal(), 150);
       setTimeout(() => SoundManager.playCardDeal(), 300);
-      setMessage(d.message || "Cards dealt!");
+      if (d.room.status === "resolved") {
+        const me = d.room.players?.find((p: any) => p.user_id === (userId || walletState.user_id));
+        if (me && me.winnings > 0) {
+          SoundManager.playWin();
+          setCelebration({ title: `+${me.winnings.toFixed(0)} ${currency.toUpperCase()}`, subtitle: me.hand_rank || "WIN", type: "win" });
+          setTimeout(() => setCelebration(null), 3500);
+        } else {
+          SoundManager.playLose();
+        }
+        setMessage(`Dealer: ${d.room.dealer_hand_rank || ""} • ${me?.hand_rank || ""}`.trim());
+      } else {
+        setMessage(d.message || "Cards dealt!");
+      }
     } catch (e) { setMessage(e instanceof Error ? e.message : "Deal failed"); }
     setBusy(false);
   };
@@ -221,9 +227,9 @@ export default function PokerGame({
   };
 
   // Find my player
-  const myPlayer = room?.players?.find((p: any) => p.user_id && token);
+  const playerId = userId || walletState.user_id;
+  const myPlayer = room?.players?.find((p: any) => p.user_id === playerId);
   const isResolved = room?.status === "resolved";
-  const isDealt = room?.status === "dealt";
   const isWaiting = room?.status === "waiting";
   const myStatus = myPlayer?.status;
 
@@ -234,22 +240,16 @@ export default function PokerGame({
         <LinearGradient colors={["#070012","#150025","#070012"]} style={[styles.screen, { paddingTop: Math.max(insets.top+8, 24) }]}>
           <View style={styles.topBar}>
             <Pressable onPress={onBack} style={styles.backBtn}><Ionicons name="chevron-back" size={24} color="#C084FC" /></Pressable>
-            <Text style={styles.gameTitle}>Three Card Poker</Text>
+            	<Text style={styles.gameTitle}>Five Card Stud</Text>
             <View style={[styles.liveBadge, {borderColor:"rgba(192,132,252,0.4)"}]}><View style={[styles.liveDot,{backgroundColor:"#A855F7"}]} /><Text style={[styles.liveText,{color:"#C084FC"}]}>LIVE</Text></View>
           </View>
           <View style={styles.walletRow}>
             <View style={styles.walletPill}><Ionicons name="ellipse" size={13} color="#FFD700" /><Text style={styles.walletText}>{walletState.gold_coins.toLocaleString(undefined,{maximumFractionDigits:0})}</Text></View>
             <View style={styles.walletPill}><Ionicons name="diamond" size={14} color="#00E5FF" /><Text style={styles.walletText}>{walletState.sweeps_coins.toFixed(2)}</Text></View>
           </View>
-          {/* Pair Plus paytable */}
           <View style={styles.paytable}>
-            <Text style={styles.paytableTitle}>Pair Plus Payouts</Text>
-            {PAIR_PLUS_TABLE.map(r => (
-              <View key={r.hand} style={styles.paytableRow}>
-                <Text style={styles.paytableHand}>{r.hand}</Text>
-                <Text style={styles.paytablePays}>{r.pays}</Text>
-              </View>
-            ))}
+            <Text style={styles.paytableTitle}>Five Card Stud</Text>
+            <Text style={styles.paytablePays}>{STUD_INFO}</Text>
           </View>
           <ScrollView contentContainerStyle={{ gap: 12, padding: 16 }}>
             {tables.length === 0 ? <ActivityIndicator color="#C084FC" size="large" style={{ marginTop: 60 }} />
@@ -299,7 +299,7 @@ export default function PokerGame({
         {/* Players area */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.playersRow}>
           {(room.players || []).map((player: any) => {
-            const isMe = player.user_id && token;
+            const isMe = player.user_id === playerId;
             const outcomeColor = player.outcome === "win" ? "#10B981" : player.outcome === "lose" ? "#EF4444" : player.outcome === "push" ? "#D4AF37" : "#9B5CFF";
             return (
               <View key={player.user_id} style={[styles.playerCard, isMe && styles.playerCardMe]}>
@@ -307,7 +307,7 @@ export default function PokerGame({
                 <View style={styles.handCards}>
                   {player.hand?.length > 0
                     ? player.hand.map((c: string, i: number) => <PokerCard key={i} card={c} />)
-                    : Array.from({length:3}).map((_,i) => <View key={i} style={[styles.card, styles.cardEmpty]} />)}
+                    : Array.from({length:5}).map((_,i) => <View key={i} style={[styles.card, styles.cardEmpty]} />)}
                 </View>
                 {player.hand_rank && <Text style={styles.playerHandRank}>{player.hand_rank}</Text>}
                 {player.outcome && (
@@ -318,11 +318,8 @@ export default function PokerGame({
                     </Text>
                   </View>
                 )}
-                {player.pair_plus_result && (
-                  <Text style={styles.ppResult}>{player.pair_plus_result}</Text>
-                )}
                 <Text style={styles.playerBetInfo}>
-                  {player.ante > 0 ? `Ante: ${player.ante}` : ""}{player.pair_plus > 0 ? ` + PP: ${player.pair_plus}` : ""}
+                  {player.ante > 0 ? `Ante: ${player.ante}` : ""}
                 </Text>
               </View>
             );
@@ -350,13 +347,9 @@ export default function PokerGame({
                   <Text style={styles.betInputLabel}>ANTE</Text>
                   <TextInput value={anteInput} onChangeText={setAnteInput} keyboardType="decimal-pad" style={styles.betInput} />
                 </View>
-                <View style={styles.betInputGroup}>
-                  <Text style={styles.betInputLabel}>PAIR PLUS</Text>
-                  <TextInput value={pairPlusInput} onChangeText={setPairPlusInput} keyboardType="decimal-pad" style={[styles.betInput, {borderColor:"#9B5CFF"}]} />
-                </View>
               </View>
               <Pressable testID="poker-place-bets-btn" onPress={placeBet} disabled={busy} style={[styles.primaryBtn, {backgroundColor:"#9B5CFF"}]}>
-                <Text style={styles.primaryBtnText}>{busy ? "Placing…" : "Place Bets & Wait for Deal"}</Text>
+                <Text style={styles.primaryBtnText}>{busy ? "Placing…" : "Place Ante"}</Text>
               </Pressable>
             </>
           )}
@@ -368,24 +361,6 @@ export default function PokerGame({
             </Pressable>
           )}
 
-          {isDealt && myPlayer?.status === "dealt" && (
-            <View style={styles.playFoldRow}>
-              <Pressable testID="poker-play-btn" onPress={() => doAction("play")} disabled={busy} style={[styles.actionBtn, {backgroundColor:"#10B981"}]}>
-                <Text style={styles.actionBtnText}>PLAY{"\n"}(Match Ante)</Text>
-              </Pressable>
-              <Pressable testID="poker-fold-btn" onPress={() => doAction("fold")} disabled={busy} style={[styles.actionBtn, {backgroundColor:"#EF4444"}]}>
-                <Text style={styles.actionBtnText}>FOLD{"\n"}(Forfeit)</Text>
-              </Pressable>
-            </View>
-          )}
-
-          {isDealt && myPlayer?.status === "dealt" && (
-            <View style={styles.myHandInfo}>
-              {myPlayer?.hand?.length > 0 && (
-                <Text style={styles.myHandHint}>Your hand: tap PLAY to match your {currency.toUpperCase()} {myPlayer.ante} ante, or FOLD</Text>
-              )}
-            </View>
-          )}
 
           {isResolved && (
             <Pressable onPress={newRound} style={[styles.primaryBtn, {backgroundColor:"#D4AF37", marginTop: 8}]}>
@@ -394,9 +369,6 @@ export default function PokerGame({
             </Pressable>
           )}
 
-          {isDealt && myPlayer?.status === "play" && (
-            <View style={styles.msgPlate}><Text style={styles.msgText}>Waiting for other players…</Text></View>
-          )}
         </View>
       </LinearGradient>
     </SafeAreaView>
@@ -424,12 +396,12 @@ const styles = StyleSheet.create({
   handSection: { alignItems: "center" },
   handLabel: { color: "#9CA3AF", fontSize: 11, fontWeight: "900", letterSpacing: 1.4, marginBottom: 4 },
   handRankText: { color: "#C084FC", fontSize: 13, fontWeight: "900", marginBottom: 4 },
-  handCards: { flexDirection: "row", gap: 6, justifyContent: "center" },
-  card: { width: 58, height: 84, borderRadius: 8, overflow: "hidden", borderWidth: 1.5, borderColor: "rgba(255,255,255,0.3)" },
+  handCards: { flexDirection: "row", gap: 5, justifyContent: "center" },
+  card: { width: 48, height: 70, borderRadius: 8, overflow: "hidden", borderWidth: 1.5, borderColor: "rgba(255,255,255,0.3)" },
   cardEmpty: { backgroundColor: "rgba(255,255,255,0.04)", borderStyle: "dashed" },
   cardInner: { flex: 1, alignItems: "center", justifyContent: "center", padding: 4 },
-  cardRank: { fontSize: 20, fontWeight: "900" },
-  cardSuit: { fontSize: 22, fontWeight: "900", marginTop: -4 },
+  cardRank: { fontSize: 16, fontWeight: "900" },
+  cardSuit: { fontSize: 18, fontWeight: "900", marginTop: -4 },
   qualifyBadge: { marginTop: 8, minWidth: 120, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center", paddingHorizontal: 12 },
   qualifyYes: { backgroundColor: "#10B981" },
   qualifyNo: { backgroundColor: "#6B7280" },
@@ -437,7 +409,7 @@ const styles = StyleSheet.create({
   msgPlate: { minHeight: 40, borderRadius: 12, backgroundColor: "rgba(0,0,0,0.6)", borderWidth: 1, borderColor: "rgba(155,92,255,0.3)", justifyContent: "center", alignItems: "center", paddingHorizontal: 12, marginVertical: 4 },
   msgText: { color: "#FFFFFF", fontWeight: "900", textAlign: "center", fontSize: 13 },
   playersRow: { maxHeight: 220 },
-  playerCard: { width: 140, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", padding: 10, marginRight: 10, alignItems: "center" },
+  playerCard: { width: 230, borderRadius: 16, backgroundColor: "rgba(255,255,255,0.05)", borderWidth: 1, borderColor: "rgba(255,255,255,0.1)", padding: 10, marginRight: 10, alignItems: "center" },
   playerCardMe: { borderColor: "#C084FC", backgroundColor: "rgba(155,92,255,0.15)" },
   playerCardName: { color: "#FFFFFF", fontWeight: "900", fontSize: 12, marginBottom: 6 },
   playerHandRank: { color: "#C084FC", fontSize: 11, fontWeight: "800", marginTop: 4 },

@@ -1046,6 +1046,7 @@ export default function Index() {
         token={token}
         wallet={wallet}
         setWallet={setWallet}
+        userId={user?.user_id}
         onBack={() => setScreen("lobby")}
       />
     );
@@ -1068,6 +1069,7 @@ export default function Index() {
         token={token!}
         wallet={wallet!}
         setWallet={(w) => setWallet(w)}
+        userId={user?.user_id}
         onBack={() => setScreen("lobby")}
       />
     );

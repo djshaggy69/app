@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   TextInput,
   Easing,
+  useWindowDimensions,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -228,7 +229,7 @@ function FishTarget({
   onPress: () => void;
 }) {
   const active = hitState?.fishId === fish.fish_id;
-  const swimX = useRef(new Animated.Value(0)).current;
+  const driftX = useRef(new Animated.Value(0)).current;
   const swimY = useRef(new Animated.Value(0)).current;
   const swimRotate = useRef(new Animated.Value(0)).current;
   const hitScale = useRef(new Animated.Value(1)).current;
@@ -237,34 +238,43 @@ function FishTarget({
   const spriteKey = FISH_SPRITE_MAP[fish.type];
   const spriteScale = FISH_SPRITE_SCALE[fish.type] ?? 1.2;
   const spriteSize = Math.max(44, fish.size * spriteScale);
+  const { width } = useWindowDimensions();
   const variantSprites = FISH_VARIANTS[fish.type as keyof typeof FISH_VARIANTS];
   const variantSprite = variantSprites?.length
     ? variantSprites[Math.abs(hashCode(fish.fish_id || fish.name || fish.type)) % variantSprites.length]
     : null;
   const spriteSource = variantSprite ? { uri: variantSprite } : spriteKey ? { uri: FISH_SPRITES[spriteKey] } : null;
 
-  // Continuous swimming animation
+  // Continuous swimming animation (back-and-forth across the lane)
   useEffect(() => {
-    const speed = Math.max(0.4, fish.speed || 1);
-    const dur = Math.round(2400 / speed);
+    const speed = Math.max(0.45, Math.min(1.45, fish.speed || 0.95));
     const dir = fish.direction < 0 ? -1 : 1;
+    const screenWidth = width || 360;
+    const travelMax = Math.min(screenWidth * 0.45, 220);
+    const anchorX = (fish.x / 100) * screenWidth;
+    const leftSpace = Math.max(20, anchorX - spriteSize * 0.6);
+    const rightSpace = Math.max(20, screenWidth - anchorX - spriteSize * 0.6);
+    const travelLeft = Math.min(travelMax, leftSpace);
+    const travelRight = Math.min(travelMax, rightSpace);
+    const dur = Math.round(8200 / speed);
 
+    driftX.setValue(0);
     const xLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(swimX, { toValue: 8 * dir, duration: dur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(swimX, { toValue: -4 * dir, duration: Math.round(dur * 0.8), easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(driftX, { toValue: dir, duration: dur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(driftX, { toValue: -dir, duration: dur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
     );
     const yLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(swimY, { toValue: 6, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(swimY, { toValue: -6, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(swimY, { toValue: 6, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(swimY, { toValue: -6, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
     );
     const rotLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(swimRotate, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(swimRotate, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(swimRotate, { toValue: 1, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(swimRotate, { toValue: 0, duration: 1600, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
     );
     xLoop.start();
@@ -275,7 +285,7 @@ function FishTarget({
       yLoop.stop();
       rotLoop.stop();
     };
-  }, [fish.fish_id, fish.speed, fish.direction]);
+  }, [fish.fish_id, fish.speed, fish.direction, fish.x, spriteSize, width]);
 
   // Hit scale pulse animation
   useEffect(() => {
@@ -290,6 +300,17 @@ function FishTarget({
   const touchSize = spriteSize + 28;
   const halfTouchSize = touchSize / 2;
   const rotate = swimRotate.interpolate({ inputRange: [0, 1], outputRange: ["-2deg", "2deg"] });
+  const screenWidth = width || 360;
+  const travelMax = Math.min(screenWidth * 0.45, 220);
+  const anchorX = (fish.x / 100) * screenWidth;
+  const leftSpace = Math.max(20, anchorX - spriteSize * 0.6);
+  const rightSpace = Math.max(20, screenWidth - anchorX - spriteSize * 0.6);
+  const travelLeft = Math.min(travelMax, leftSpace);
+  const travelRight = Math.min(travelMax, rightSpace);
+  const driftTranslate = driftX.interpolate({
+    inputRange: [-1, 1],
+    outputRange: [-travelLeft, travelRight],
+  });
 
   return (
     <Pressable
@@ -314,7 +335,7 @@ function FishTarget({
           alignItems: "center",
           justifyContent: "center",
           transform: [
-            { translateX: swimX },
+            { translateX: driftTranslate },
             { translateY: swimY },
             { rotate },
             { scale: hitScale },

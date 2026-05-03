@@ -179,6 +179,9 @@ backend:
         - working: true
           agent: "testing"
           comment: "✅ PASSED - Returns 3 poker tables with correct structure (Three Card Poker 1, 2, 3). Each table shows name, status (waiting), seats_taken/max_players (0/4), and wallet data. Tested via backend_test.py."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Five Card Stud Update: Returns 3 poker tables named 'Five Card Stud 1', 'Five Card Stud 2', 'Five Card Stud 3'. Each table shows correct structure with status, seats_taken/max_players (0/4), and wallet data. Old Three Card Poker tables cleared from database and recreated as Five Card Stud tables. Tested via backend_test.py."
 
   - task: "Poker Join Table - POST /api/game/poker/join"
     implemented: true
@@ -194,6 +197,9 @@ backend:
         - working: true
           agent: "testing"
           comment: "✅ PASSED - Quick join (empty body) successfully assigns player to available table. Returns {room: {...}, wallet: {...}} format. Player added to table correctly with status 'waiting'."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Five Card Stud Update: Quick join successfully assigns player to available Five Card Stud table. Returns {room: {...}, wallet: {...}} format. Player added to table correctly with status 'waiting'. No regressions detected."
 
   - task: "Poker Place Bet - POST /api/game/poker/bet"
     implemented: true
@@ -209,6 +215,9 @@ backend:
         - working: true
           agent: "testing"
           comment: "✅ PASSED - Bet correctly placed with ante 10 GC and pair_plus 0. Wallet deducted correctly (10 GC). Player status changed to 'bet'. Returns {room: {...}, wallet: {...}} format."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Five Card Stud Update: Bet correctly placed with ante 10 GC. Wallet deducted correctly (10 GC). Player status changed to 'bet'. Returns {room: {...}, wallet: {...}} format. No regressions detected."
 
   - task: "Poker Deal - POST /api/game/poker/deal"
     implemented: true
@@ -224,6 +233,9 @@ backend:
         - working: true
           agent: "testing"
           comment: "✅ PASSED - Cards dealt correctly. Player received 3 cards, dealer received 3 cards. Room status changed to 'dealt'. Player status changed to 'dealt'. Returns {room: {...}, wallet: {...}} format."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Five Card Stud Update: Cards dealt correctly. Player received 5 cards, dealer received 5 cards. Room status changed to 'resolved' (auto-resolution). Dealer hand rank calculated (e.g., 'One Pair'). Player hand rank calculated (e.g., 'One Pair'). Player outcome determined (win/lose/push). Winnings credited to wallet correctly (e.g., +20 GC for win with 10 GC ante = 2x payout). Returns {room: {...}, wallet: {...}} format. CRITICAL: Five Card Stud auto-resolves after deal - no action endpoint needed."
 
   - task: "Poker Action - POST /api/game/poker/action"
     implemented: true
@@ -239,6 +251,9 @@ backend:
         - working: true
           agent: "testing"
           comment: "✅ PASSED - Action 'play' completed successfully. Play bet (equal to ante) deducted from wallet. Round auto-resolved. Dealer qualified (dealer_qualifies: True). Player outcome calculated correctly (won in this test). Winnings credited to wallet (gained 40 GC net: -10 ante -10 play +60 payout). Room status changed to 'resolved'. Returns {room: {...}, wallet: {...}} format."
+        - working: "NA"
+          agent: "testing"
+          comment: "Five Card Stud Update: This endpoint is now DISABLED for Five Card Stud. The endpoint returns 400 error with message 'Five Card Stud resolves automatically after deal'. This is expected behavior - Five Card Stud does not have a play/fold action phase. The game auto-resolves immediately after dealing 5 cards to player and dealer."
 
   - task: "Blackjack Tables API - GET /api/game/blackjack/tables"
     implemented: true
@@ -956,6 +971,8 @@ agent_communication:
       message: "✅ FISHING CRAB BOSS ARMOR LOGIC FULLY TESTED AND WORKING. Critical database issue found and fixed: 44 old fishing rooms had whales named 'Jackpot Whale' without armor field, preventing armor logic from triggering. Cleared all fishing rooms to force regeneration with new fish data. All tests now pass: (1) Auth login works, (2) Join fishing room works, (3) Crab Boss spawns correctly with armor=2, (4) First hit cracks armor (hit=False, win=0, armor reduced to 1, boss stays), (5) Second hit kills boss (hit=True, win=1000 GC, boss replaced), (6) Other fish remain throughout. Backend URL tested: https://stripe-gaming-hub.preview.emergentagent.com/api. No regressions found."
     - agent: "testing"
       message: "⚠️ MOBILE VIEWPORT TESTING BLOCKED - LOGIN BUTTON ISSUE: Attempted mobile viewport testing (iPhone 390x844, Galaxy S21 360x800) but encountered critical blocker: The 'Enter Casino' login button is not clickable via Playwright automation. Button is visually present and credentials can be filled, but Playwright cannot interact with it (timeout after 30s). This is likely a React Native Web rendering issue where Pressable components don't expose proper accessibility attributes. RECOMMENDATION: Add data-testid='login-submit-button' to the Enter Casino button in the login form. Without this fix, automated UI testing cannot proceed past login screen. Manual testing would be required to verify: (1) Fishing Royale fish tap animations for smooth movement without jumpy scaling, (2) Roulette spin with ball alignment to winning pocket, (3) Navigation flows. All backend APIs are working correctly per previous tests."
+    - agent: "testing"
+      message: "✅ FIVE CARD STUD POKER BACKEND TESTS - ALL PASSED! Tested complete Five Card Stud flow via backend_test.py. POKER FLOW (4 steps): (1) GET /game/poker/tables returns 3 tables named 'Five Card Stud 1', 'Five Card Stud 2', 'Five Card Stud 3' ✅, (2) POST /game/poker/join quick-join to waiting table ✅, (3) POST /game/poker/bet with ante 10 GC deducts wallet ✅, (4) POST /game/poker/deal deals 5 cards to player and 5 cards to dealer, auto-resolves round with dealer qualification check, calculates outcomes (win/lose/push), and credits winnings ✅. CRITICAL VERIFICATIONS: Player receives 5 cards ✅, Dealer receives 5 cards ✅, Room status is 'resolved' after deal (auto-resolution) ✅, Winnings credited to wallet correctly ✅. BLACKJACK SANITY CHECK: POST /game/blackjack/join and POST /game/blackjack/bet with 100 GC - no regressions detected ✅. DATABASE UPDATE: Cleared old Three Card Poker tables from database, new Five Card Stud tables created automatically. Backend URL tested: https://stripe-gaming-hub.preview.emergentagent.com/api. Test credentials: test.player.1777681350@example.com / Password123!. No errors found."
 
 ## Pending Retest - Latest Changes
 - Payment return/login loop fix (token restore + cache)

@@ -549,11 +549,13 @@ export default function BlackjackGame({
   token,
   wallet,
   setWallet,
+  userId,
   onBack,
 }: {
   token: string;
   wallet: Wallet;
   setWallet: (w: Wallet) => void;
+  userId?: string;
   onBack: () => void;
 }) {
   const insets = useSafeAreaInsets();
@@ -653,10 +655,20 @@ export default function BlackjackGame({
     SoundManager.playChip();
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     try {
+      let activeRoom = room;
+      if (!meInRoom) {
+        const joined = await bjFetch("/game/blackjack/join", {
+          method: "POST",
+          body: JSON.stringify({ room_id: room.room_id }),
+        });
+        activeRoom = joined;
+        setRoom(joined);
+        if (joined.wallet) setWallet(joined.wallet);
+      }
       const data = await bjFetch("/game/blackjack/bet", {
         method: "POST",
         body: JSON.stringify({
-          room_id: room.room_id,
+          room_id: activeRoom.room_id,
           bet_amount: Number(betAmount),
           currency,
         }),
@@ -672,7 +684,7 @@ export default function BlackjackGame({
     } finally {
       setBusy(false);
     }
-  }, [room?.room_id, betAmount, currency, bjFetch, setWallet]);
+  }, [room, betAmount, currency, bjFetch, setWallet, meInRoom]);
 
   const doAction = useCallback(
     async (action: "hit" | "stand" | "double") => {
@@ -778,30 +790,21 @@ export default function BlackjackGame({
     }
   }, [room?.room_id, refreshRoom]);
 
-  // Find current player (me)
-  const myPlayer = room?.players?.find(
-    (p) =>
-      p.hand.length > 0 || p.status === "waiting" || p.status === "betting"
-  );
-  // Actually find by checking who has the current user's state
-  // We'll use the first player who matched our wallet user_id
-  const meInRoom = room?.players?.find(
-    (p) => p.user_id === wallet.user_id
-  );
+  const playerId = userId || wallet.user_id;
+  const meInRoom = room?.players?.find((p) => p.user_id === playerId);
   const isMyTurn =
     meInRoom &&
     room?.status === "playing" &&
     room?.current_player_seat === meInRoom.seat;
   const canBet =
-    meInRoom &&
     (room?.status === "waiting" || room?.status === "resolved") &&
-    (meInRoom.status === "waiting" || room?.status === "resolved");
+    (!meInRoom || meInRoom.status === "waiting" || room?.status === "resolved");
   const canAct = isMyTurn && meInRoom?.status === "playing";
   const canDouble =
     canAct && meInRoom?.hand?.length === 2 && currentBalance >= Number(betAmount);
   const roundOver = room?.status === "resolved";
   const otherPlayers = room?.players?.filter(
-    (p) => p.user_id !== wallet.user_id
+    (p) => p.user_id !== playerId
   ) || [];
 
   /* ─── TABLE LOBBY ─── */

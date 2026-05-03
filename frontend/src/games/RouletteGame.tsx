@@ -391,10 +391,10 @@ export default function RouletteGame({
       const foundIdx = WHEEL_ORDER.findIndex(n => String(n) === String(wn));
       const idx = foundIdx >= 0 ? foundIdx : 0;
       const targetAngle = 360 - (idx * SECTOR_ANGLE + SECTOR_ANGLE / 2);
-      const totalRotations = 4 + Math.random() * 2 + targetAngle / 360;
-      spinRotations.current += totalRotations;
-      const ballTurns = Math.floor((totalRotations + 1) * 2);
-      ballRotations.current += ballTurns;
+      const baseTurns = Math.floor(spinRotations.current) + 4 + Math.floor(Math.random() * 2);
+      spinRotations.current = baseTurns + targetAngle / 360;
+      const ballTurns = Math.floor(ballRotations.current) + baseTurns + 2;
+      ballRotations.current = ballTurns;
       Animated.parallel([
         Animated.timing(spinAnim, {
           toValue: spinRotations.current,
