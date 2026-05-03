@@ -882,16 +882,16 @@ def stripe_client(request: Request) -> StripeCheckout:
     return StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
 
 
-def get_stripe_session_status(session_id: str):
+async def get_stripe_session_status(session_id: str):
     if not STRIPE_API_KEY:
         raise HTTPException(status_code=503, detail="Stripe is not configured")
-    StripeCheckout(api_key=STRIPE_API_KEY)
     try:
-        session = stripe.checkout.Session.retrieve(session_id)
+        checkout = StripeCheckout(api_key=STRIPE_API_KEY)
+        result = await checkout.get_checkout_status(session_id)
         return {
-            "status": session.status or "unknown",
-            "payment_status": session.payment_status or "pending",
-            "metadata": dict(session.metadata or {}),
+            "status": result.status or "unknown",
+            "payment_status": result.payment_status or "pending",
+            "metadata": dict(result.metadata or {}),
         }
     except Exception as exc:
         raise HTTPException(status_code=502, detail="Unable to retrieve Stripe checkout status") from exc
@@ -991,7 +991,7 @@ async def payment_status(session_id: str, request: Request, user: UserResponse =
     if not tx:
         raise HTTPException(status_code=404, detail="Payment transaction not found")
     try:
-        checkout_status = get_stripe_session_status(session_id)
+        checkout_status = await get_stripe_session_status(session_id)
     except HTTPException:
         checkout_status = {
             "status": tx.get("status", "initiated"),
