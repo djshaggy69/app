@@ -45,13 +45,27 @@ function pocketColor(n: string | number): string {
 }
 
 // ─── SVG Roulette Wheel ───────────────────────────────────────────────────────
-function RouletteWheel({ spinAnim, winnerIndex }: { spinAnim: Animated.Value; winnerIndex: number | null }) {
+function RouletteWheel({
+  spinAnim,
+  ballAnim,
+  winnerIndex,
+}: {
+  spinAnim: Animated.Value;
+  ballAnim: Animated.Value;
+  winnerIndex: number | null;
+}) {
   const spin = spinAnim.interpolate({
     inputRange: [0, 1],
     outputRange: ["0deg", "360deg"],
   });
+  const ballSpin = ballAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "-360deg"],
+  });
   const r = WHEEL_R;
   const innerR = r * 0.42;
+  const ballRadius = 7;
+  const ballOrbitR = r * 0.84;
 
   // Build pie slices
   const slices = WHEEL_ORDER.map((num, i) => {
@@ -78,34 +92,61 @@ function RouletteWheel({ spinAnim, winnerIndex }: { spinAnim: Animated.Value; wi
   });
 
   return (
-    <Animated.View style={{ transform: [{ rotate: spin }] }}>
-      <Svg width={WHEEL_SIZE} height={WHEEL_SIZE}>
-        {/* Outer ring */}
-        <Circle cx={r} cy={r} r={r - 1} fill="#8B6914" stroke="#FFD700" strokeWidth={3} />
-        {/* Sectors */}
-        {slices.map(({ num, i, d, tx, ty, midAngle, color, isWinner }) => (
-          <G key={i}>
-            <Path d={d} fill={isWinner ? "#FFD700" : color} stroke="#B8860B" strokeWidth={0.8} />
-            <SvgText
-              x={tx} y={ty}
-              fontSize={Number(num) > 9 || num === "00" ? 9 : 11}
-              fontWeight="900"
-              fill={isWinner ? "#000" : "#FFFFFF"}
-              textAnchor="middle"
-              alignmentBaseline="middle"
-              rotation={midAngle + 90}
-              origin={`${tx},${ty}`}
-            >
-              {String(num)}
-            </SvgText>
-          </G>
-        ))}
-        {/* Inner circle */}
-        <Circle cx={r} cy={r} r={innerR - 2} fill="#0D0D14" stroke="#FFD700" strokeWidth={2} />
-        {/* Ball marker */}
-        <Circle cx={r} cy={r * 0.12} r={9} fill="#FFFFFF" stroke="#B8860B" strokeWidth={2} />
-      </Svg>
-    </Animated.View>
+    <View style={{ width: WHEEL_SIZE, height: WHEEL_SIZE }}>
+      <Animated.View style={{ transform: [{ rotate: spin }] }}>
+        <Svg width={WHEEL_SIZE} height={WHEEL_SIZE}>
+          {/* Outer ring */}
+          <Circle cx={r} cy={r} r={r - 1} fill="#8B6914" stroke="#FFD700" strokeWidth={3} />
+          {/* Sectors */}
+          {slices.map(({ num, i, d, tx, ty, midAngle, color, isWinner }) => (
+            <G key={i}>
+              <Path d={d} fill={isWinner ? "#FFD700" : color} stroke="#B8860B" strokeWidth={0.8} />
+              <SvgText
+                x={tx} y={ty}
+                fontSize={Number(num) > 9 || num === "00" ? 9 : 11}
+                fontWeight="900"
+                fill={isWinner ? "#000" : "#FFFFFF"}
+                textAnchor="middle"
+                alignmentBaseline="middle"
+                rotation={midAngle + 90}
+                origin={`${tx},${ty}`}
+              >
+                {String(num)}
+              </SvgText>
+            </G>
+          ))}
+          {/* Inner circle */}
+          <Circle cx={r} cy={r} r={innerR - 2} fill="#0D0D14" stroke="#FFD700" strokeWidth={2} />
+        </Svg>
+      </Animated.View>
+      {/* Ball orbit */}
+      <Animated.View
+        style={{
+          position: "absolute",
+          width: WHEEL_SIZE,
+          height: WHEEL_SIZE,
+          transform: [{ rotate: ballSpin }],
+        }}
+      >
+        <View
+          style={{
+            position: "absolute",
+            width: ballRadius * 2,
+            height: ballRadius * 2,
+            borderRadius: ballRadius,
+            left: r - ballRadius,
+            top: r - ballOrbitR - ballRadius,
+            backgroundColor: "#FFFFFF",
+            borderWidth: 2,
+            borderColor: "#B8860B",
+            shadowColor: "#000",
+            shadowOpacity: 0.35,
+            shadowRadius: 3,
+            shadowOffset: { width: 0, height: 2 },
+          }}
+        />
+      </Animated.View>
+    </View>
   );
 }
 
@@ -238,6 +279,8 @@ export default function RouletteGame({
   const [celebration, setCelebration] = useState<any>(null);
   const spinAnim = useRef(new Animated.Value(0)).current;
   const spinRotations = useRef(0);
+  const ballAnim = useRef(new Animated.Value(0)).current;
+  const ballRotations = useRef(0);
   const celebScale = useRef(new Animated.Value(1)).current;
   const celebOpacity = useRef(new Animated.Value(1)).current;
 
@@ -314,22 +357,34 @@ export default function RouletteGame({
     if (!myPlayer) { setMessage("Place at least one bet first!"); return; }
     setSpinning(true);
     SoundManager.playRouletteBall();
-    // Animate wheel spinning
-    const totalRotations = 5 + Math.random() * 3;
-    spinRotations.current += totalRotations;
-    Animated.timing(spinAnim, {
-      toValue: spinRotations.current,
-      duration: 4000,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start(async () => {
-      try {
-        const d = await apiFetch("/game/roulette/spin", { method: "POST", body: JSON.stringify({ room_id: room.room_id }) });
-        const wn = d.winning_number;
-        const idx = WHEEL_ORDER.findIndex(n => String(n) === String(wn));
+    setWinnerIndex(null);
+    setMessage("Wheel spinning...");
+    try {
+      const d = await apiFetch("/game/roulette/spin", { method: "POST", body: JSON.stringify({ room_id: room.room_id }) });
+      const wn = d.winning_number;
+      const foundIdx = WHEEL_ORDER.findIndex(n => String(n) === String(wn));
+      const idx = foundIdx >= 0 ? foundIdx : 0;
+      const targetAngle = 360 - idx * SECTOR_ANGLE;
+      const totalRotations = 4 + Math.random() * 2 + targetAngle / 360;
+      spinRotations.current += totalRotations;
+      const ballTurns = Math.floor((totalRotations + 1) * 2);
+      ballRotations.current += ballTurns;
+      Animated.parallel([
+        Animated.timing(spinAnim, {
+          toValue: spinRotations.current,
+          duration: 4200,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(ballAnim, {
+          toValue: ballRotations.current,
+          duration: 4200,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+      ]).start(() => {
         setWinnerIndex(idx);
         setRoom(d.room); setWalletState(d.wallet);
-        // Find if user won
         const myRes = d.room.players?.find((p: any) => p.user_id);
         if (myRes && myRes.net > 0) {
           SoundManager.playWin();
@@ -344,9 +399,12 @@ export default function RouletteGame({
         }
         setMessage(d.message);
         setMyBets([]);
-      } catch (e) { setMessage(e instanceof Error ? e.message : "Spin failed"); }
+        setSpinning(false);
+      });
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Spin failed");
       setSpinning(false);
-    });
+    }
   };
 
   const newRound = async () => {
@@ -407,7 +465,7 @@ export default function RouletteGame({
 
         {/* Wheel */}
         <View style={styles.wheelContainer}>
-          <RouletteWheel spinAnim={spinAnim} winnerIndex={winnerIndex} />
+          <RouletteWheel spinAnim={spinAnim} ballAnim={ballAnim} winnerIndex={winnerIndex} />
           {isResolved && room.current_number !== null && (
             <View style={[styles.winBubble, { backgroundColor: pocketColor(room.current_number) }]}>
               <Text style={styles.winBubbleNum}>{String(room.current_number)}</Text>

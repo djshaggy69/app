@@ -713,6 +713,7 @@ export default function Index() {
     setMessage("The mountain reels are spinning...");
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     SoundManager.playSpinStart();
+    SoundManager.startReelSpinLoop();
     setWinningLines([]);
     const spinTimer = setInterval(() => {
       setSlotGrid(randomSlotGrid());
@@ -724,6 +725,8 @@ export default function Index() {
       });
       setTimeout(async () => {
         clearInterval(spinTimer);
+        SoundManager.stopReelSpinLoop();
+        SoundManager.playReelStop();
         setSlotGrid(data.grid);
         setWinningLines(data.winning_lines || []);
         setJackpotMeter(data.jackpot_meter || jackpotMeter);
@@ -734,7 +737,9 @@ export default function Index() {
         setMessage(data.message);
         setSpinning(false);
         await Haptics.notificationAsync(data.is_win ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning);
-        if (data.is_jackpot || data.bonus_triggered || data.win_amount >= Number(bet || 0) * 10) {
+        if (data.is_jackpot) {
+          SoundManager.playJackpot();
+        } else if (data.bonus_triggered || data.win_amount >= Number(bet || 0) * 10) {
           SoundManager.playBigWin();
         } else if (data.is_win) {
           SoundManager.playWin();
@@ -754,6 +759,7 @@ export default function Index() {
       }, turboMode ? 520 : 1200);
     } catch (error) {
       clearInterval(spinTimer);
+      SoundManager.stopReelSpinLoop();
       setSpinning(false);
       setAutoSpin(false);
       setMessage(error instanceof Error ? error.message : "Spin failed.");
