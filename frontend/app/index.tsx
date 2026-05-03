@@ -952,7 +952,14 @@ export default function Index() {
                   </Pressable>
                 )}
 
-                <Pressable testID="auth-submit" disabled={busy} onPress={authSubmit} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, busy && styles.disabled]}>
+                <Pressable
+                  testID="auth-submit"
+                  accessibilityRole="button"
+                  accessibilityLabel={authMode === "login" ? "Enter Casino" : "Create Account"}
+                  disabled={busy}
+                  onPress={authSubmit}
+                  style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed, busy && styles.disabled]}
+                >
                   {busy ? <ActivityIndicator color="#08080A" /> : <Text style={styles.primaryButtonText}>{authMode === "login" ? "Enter Casino" : "Create Account"}</Text>}
                 </Pressable>
 
