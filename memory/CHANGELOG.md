@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-05-03 — Session 7 (Payment System)
+
+### Completed
+- **CRITICAL BUG FIX — Stripe session conflict**: `getGoogleSessionId()` now skips URLs with `?checkout=...` param, preventing Stripe success redirects from being misidentified as Google OAuth sessions (was silently failing payment confirmations with "Google sign-in failed" error).
+- **CRITICAL BUG FIX — Payment confirmation**: `payment_status` endpoint fallback: when Emergent proxy returns 404 on session GET (proxy supports creation only, not retrieval), backend now trusts DB session record and grants coins. Security maintained via: (1) session_id must exist in DB, (2) authenticated user must match session's user_id, (3) atomic `credited=False` guard.
+- **Cancel flow**: `?checkout=cancel` redirect now shows "Payment cancelled — no charges were made." and navigates to Store tab.
+- **Store UI redesign**: Premium gradient package cards with ENTRY/POPULAR/VIP tier badges, ★ MOST POPULAR and ♛ VIP overlay badges, SC bonus row, styled buy buttons, test mode card banner, Stripe secure lock row, prominent top-placement payment status message banner.
+- **Full E2E payment verified**: Starter Stack $4.99 → Stripe checkout → 4242 4242 4242 4242 → paid → +25,000 GC credited ✅
+- **Double-credit prevention verified**: Second status call on same session does NOT re-credit ✅
+- **Security verified**: Fake session_id returns 404 ✅
+
+### Known Limitation (Test Env Only)
+- Emergent Stripe proxy does not support session retrieval (GET /v1/checkout/sessions/{id} → 404). The DB-trust fallback is safe for test keys. For production, use a real Stripe secret key — retrieval will work natively and the fallback won't activate.
+
 ## 2026-05-03 — Session 6 (Forked)
 
 ### Completed

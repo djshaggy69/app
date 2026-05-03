@@ -1062,6 +1062,18 @@ export default function Index() {
             <View>
               <SectionTitle title="Coin Store" />
 
+              {/* Payment status message — top placement so it's always visible */}
+              {!!message && (
+                <View style={[styles.paymentMsgBanner, message.includes("successful") && styles.paymentMsgSuccess, message.includes("cancel") && styles.paymentMsgWarn, message.includes("processing") && styles.paymentMsgInfo]}>
+                  <Ionicons
+                    name={message.includes("successful") ? "checkmark-circle" : message.includes("cancel") ? "close-circle" : "time"}
+                    size={18}
+                    color={message.includes("successful") ? "#10B981" : message.includes("cancel") ? "#F59E0B" : "#60A5FA"}
+                  />
+                  <Text style={[styles.paymentMsgText, message.includes("successful") && { color: "#10B981" }, message.includes("cancel") && { color: "#F59E0B" }]}>{message}</Text>
+                </View>
+              )}
+
               {/* Test mode info banner */}
               <View style={styles.testModeBanner}>
                 <Ionicons name="card-outline" size={16} color="#FFD700" />
@@ -1131,7 +1143,6 @@ export default function Index() {
                 <Ionicons name="lock-closed-outline" size={13} color="#6B7280" />
                 <Text style={styles.stripeLockText}>Payments secured by Stripe. Charges appear as "Flat Mountain Casino".</Text>
               </View>
-              {!!message && <Text style={[styles.statusText, message.includes("success") && styles.successText, message.includes("cancel") && styles.warnText]}>{message}</Text>}
             </View>
           )}
 
@@ -1706,6 +1717,11 @@ const styles = StyleSheet.create({
   // ─── Store ───
   testModeBanner: { borderRadius: 12, backgroundColor: "rgba(212,175,55,0.09)", borderWidth: 1, borderColor: "rgba(212,175,55,0.28)", flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10, marginBottom: 18 },
   testModeBannerText: { color: "#D4AF37", fontSize: 11, fontWeight: "700", flex: 1, lineHeight: 16 },
+  paymentMsgBanner: { borderRadius: 14, borderWidth: 1, borderColor: "rgba(96,165,250,0.3)", backgroundColor: "rgba(30,58,138,0.3)", flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 14 },
+  paymentMsgSuccess: { borderColor: "rgba(16,185,129,0.4)", backgroundColor: "rgba(6,78,59,0.3)" },
+  paymentMsgWarn: { borderColor: "rgba(245,158,11,0.4)", backgroundColor: "rgba(120,53,15,0.25)" },
+  paymentMsgInfo: { borderColor: "rgba(96,165,250,0.3)", backgroundColor: "rgba(30,58,138,0.3)" },
+  paymentMsgText: { color: "#E0E0E0", fontSize: 14, fontWeight: "700", flex: 1, lineHeight: 20 },
   pkgCard: { borderRadius: 22, marginBottom: 22, overflow: "visible" },
   pkgCardPopular: { borderWidth: 2, borderColor: "#FFD700", borderRadius: 22 },
   pkgCardVip: { borderWidth: 2, borderColor: "#C084FC", borderRadius: 22 },
