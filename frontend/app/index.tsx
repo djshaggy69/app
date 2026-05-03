@@ -449,6 +449,8 @@ export default function Index() {
           await loadTransactions(authToken);
           if (typeof window !== "undefined") window.history.replaceState({}, "", window.location.pathname);
           // Fire in-app toast + OS-level notification
+          const storedPkg = typeof window !== "undefined" ? sessionStorage.getItem("pendingPkg") : null;
+          if (storedPkg) { try { pendingPackageRef.current = JSON.parse(storedPkg); } catch {} sessionStorage.removeItem("pendingPkg"); }
           const pkg = pendingPackageRef.current;
           const pkgName = pkg?.name ?? "Coin Package";
           const gc = pkg?.gold_coins ?? 0;
@@ -785,6 +787,8 @@ export default function Index() {
         body: JSON.stringify({ package_id: packageId, origin_url: getOriginUrl() }),
       });
       if (Platform.OS === "web" && typeof window !== "undefined") {
+        // Persist package info to survive the Stripe page-redirect and back
+        try { sessionStorage.setItem("pendingPkg", JSON.stringify(pendingPackageRef.current)); } catch {}
         window.location.href = data.checkout_url;
       } else {
         await Linking.openURL(data.checkout_url);
