@@ -117,6 +117,10 @@ const SoundManager = {
   },
   playRouletteBall: () => SoundManager.play("roulette_ball"),
   playFishCatch:    () => SoundManager.play("fish_catch"),
+  playBackground:   () => {
+    if (_muted) return;
+    try { _bgPlayer?.play(); } catch {}
+  },
 };
 
 export default SoundManager;

@@ -60,4 +60,5 @@ Build a mobile-first social casino app. Features: dual-currency (Gold Coins GC +
 - Crab Boss: higher spawn frequency + armor (requires two hits)
 - Payments: Stripe return now restores session token + cached user/wallet to prevent login loop
 - Audio: replaced background music and slots SFX with provided casino pack; added reel spin loop + jackpot sound
-- Roulette: wheel + ball animation now lands on backend winning slot
+- Roulette: wheel + ball animation now lands on backend winning slot, added 3D table styling
+- Fishing: smoothed swim motion and reduced hit pop to prevent jumpy clicks

@@ -493,6 +493,7 @@ export default function Index() {
       await loadEligibility();
       await loadDailyBonusStatus(payload.token);
       await loadSlotBonusStatus(payload.token);
+      SoundManager.playBackground();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Google sign-in failed.");
     } finally {
@@ -647,6 +648,7 @@ export default function Index() {
       await loadDailyBonusStatus(data.token);
       await loadSlotBonusStatus(data.token);
       setMessage(authMode === "login" ? "Welcome back to the casino floor." : "Account created with starter coins.");
+      SoundManager.playBackground();
     } catch (error) {
       const rawMessage = error instanceof Error ? error.message : "Authentication failed.";
       if (rawMessage.includes("already registered")) {

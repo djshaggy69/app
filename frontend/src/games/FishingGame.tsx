@@ -246,25 +246,25 @@ function FishTarget({
   // Continuous swimming animation
   useEffect(() => {
     const speed = Math.max(0.4, fish.speed || 1);
-    const dur = Math.round(1700 / speed);
+    const dur = Math.round(2400 / speed);
     const dir = fish.direction < 0 ? -1 : 1;
 
     const xLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(swimX, { toValue: 14 * dir, duration: dur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(swimX, { toValue: -6 * dir, duration: Math.round(dur * 0.75), easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(swimX, { toValue: 8 * dir, duration: dur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(swimX, { toValue: -4 * dir, duration: Math.round(dur * 0.8), easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
     );
     const yLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(swimY, { toValue: 10, duration: 860, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(swimY, { toValue: -10, duration: 860, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(swimY, { toValue: 6, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(swimY, { toValue: -6, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
     );
     const rotLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(swimRotate, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(swimRotate, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(swimRotate, { toValue: 1, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(swimRotate, { toValue: 0, duration: 1400, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
       ])
     );
     xLoop.start();
@@ -280,16 +280,16 @@ function FishTarget({
   // Hit scale pulse animation
   useEffect(() => {
     Animated.spring(hitScale, {
-      toValue: active ? 1.28 : 1,
-      speed: active ? 55 : 22,
-      bounciness: active ? 7 : 0,
+      toValue: active ? 1.06 : 1,
+      speed: active ? 40 : 18,
+      bounciness: 0,
       useNativeDriver: true,
     }).start();
   }, [active]);
 
   const touchSize = spriteSize + 28;
   const halfTouchSize = touchSize / 2;
-  const rotate = swimRotate.interpolate({ inputRange: [0, 1], outputRange: ["-3deg", "3deg"] });
+  const rotate = swimRotate.interpolate({ inputRange: [0, 1], outputRange: ["-2deg", "2deg"] });
 
   return (
     <Pressable

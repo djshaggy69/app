@@ -878,10 +878,21 @@ async def eligibility_config():
     return await get_eligibility_config()
 
 
-def stripe_client(request: Request) -> StripeCheckout:
+def public_base_url(request: Request, origin_url: str | None = None) -> str:
+    if origin_url:
+        return origin_url.rstrip("/")
+    forwarded_proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    forwarded_host = request.headers.get("x-forwarded-host") or request.headers.get("host")
+    if forwarded_host:
+        return f"{forwarded_proto}://{forwarded_host}".rstrip("/")
+    return str(request.base_url).rstrip("/")
+
+
+def stripe_client(request: Request, origin_url: str | None = None) -> StripeCheckout:
     if not STRIPE_API_KEY:
         raise HTTPException(status_code=503, detail="Stripe is not configured")
-    webhook_url = f"{str(request.base_url).rstrip('/')}/api/webhook/stripe"
+    base_url = public_base_url(request, origin_url)
+    webhook_url = f"{base_url}/api/webhook/stripe"
     return StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
 
 
@@ -929,7 +940,7 @@ async def create_checkout_session(input_data: CheckoutRequest, request: Request,
         cancel_url=cancel_url,
         metadata=metadata,
     )
-    session = await stripe_client(request).create_checkout_session(checkout_request)
+    session = await stripe_client(request, origin).create_checkout_session(checkout_request)
     await db.payment_transactions.insert_one({
         "payment_id": f"pay_{uuid.uuid4().hex[:16]}",
         "session_id": session.session_id,

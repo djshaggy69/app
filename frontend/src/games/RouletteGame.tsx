@@ -15,7 +15,16 @@ import {
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { G, Path, Text as SvgText, Circle } from "react-native-svg";
+import Svg, {
+  G,
+  Path,
+  Text as SvgText,
+  Circle,
+  Defs,
+  LinearGradient as SvgLinearGradient,
+  RadialGradient,
+  Stop,
+} from "react-native-svg";
 import { CelebrationOverlay } from "../components/SharedComponents";
 import type { Wallet, Celebration } from "../types";
 
@@ -95,8 +104,25 @@ function RouletteWheel({
     <View style={{ width: WHEEL_SIZE, height: WHEEL_SIZE }}>
       <Animated.View style={{ transform: [{ rotate: spin }] }}>
         <Svg width={WHEEL_SIZE} height={WHEEL_SIZE}>
-          {/* Outer ring */}
-          <Circle cx={r} cy={r} r={r - 1} fill="#8B6914" stroke="#FFD700" strokeWidth={3} />
+        <Defs>
+          <RadialGradient id="wheelOuter" cx="50%" cy="50%" rx="50%" ry="50%">
+            <Stop offset="0%" stopColor="#CFA84B" />
+            <Stop offset="55%" stopColor="#9B6B1B" />
+            <Stop offset="100%" stopColor="#4B2F08" />
+          </RadialGradient>
+          <RadialGradient id="wheelInner" cx="50%" cy="50%" rx="50%" ry="50%">
+            <Stop offset="0%" stopColor="#1E1E28" />
+            <Stop offset="100%" stopColor="#0A0A12" />
+          </RadialGradient>
+          <SvgLinearGradient id="ringGloss" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0%" stopColor="rgba(255,255,255,0.55)" />
+            <Stop offset="60%" stopColor="rgba(255,255,255,0.05)" />
+            <Stop offset="100%" stopColor="rgba(255,255,255,0)" />
+          </SvgLinearGradient>
+        </Defs>
+        {/* Outer ring */}
+          <Circle cx={r} cy={r} r={r - 1} fill="url(#wheelOuter)" stroke="#FFD700" strokeWidth={3} />
+          <Circle cx={r} cy={r} r={r - 6} fill="none" stroke="url(#ringGloss)" strokeWidth={6} />
           {/* Sectors */}
           {slices.map(({ num, i, d, tx, ty, midAngle, color, isWinner }) => (
             <G key={i}>
@@ -115,8 +141,8 @@ function RouletteWheel({
               </SvgText>
             </G>
           ))}
-          {/* Inner circle */}
-          <Circle cx={r} cy={r} r={innerR - 2} fill="#0D0D14" stroke="#FFD700" strokeWidth={2} />
+        {/* Inner circle */}
+        <Circle cx={r} cy={r} r={innerR - 2} fill="url(#wheelInner)" stroke="#FFD700" strokeWidth={2} />
         </Svg>
       </Animated.View>
       {/* Ball orbit */}
@@ -364,7 +390,7 @@ export default function RouletteGame({
       const wn = d.winning_number;
       const foundIdx = WHEEL_ORDER.findIndex(n => String(n) === String(wn));
       const idx = foundIdx >= 0 ? foundIdx : 0;
-      const targetAngle = 360 - idx * SECTOR_ANGLE;
+      const targetAngle = 360 - (idx * SECTOR_ANGLE + SECTOR_ANGLE / 2);
       const totalRotations = 4 + Math.random() * 2 + targetAngle / 360;
       spinRotations.current += totalRotations;
       const ballTurns = Math.floor((totalRotations + 1) * 2);
@@ -465,7 +491,12 @@ export default function RouletteGame({
 
         {/* Wheel */}
         <View style={styles.wheelContainer}>
-          <RouletteWheel spinAnim={spinAnim} ballAnim={ballAnim} winnerIndex={winnerIndex} />
+          <LinearGradient colors={["#0E3E22", "#072716", "#03160C"]} style={styles.tableFelt} />
+          <View style={styles.wheelFrame}>
+            <LinearGradient colors={["#2A1805", "#5B3A10", "#2A1805"]} style={styles.wheelFrameInner}>
+              <RouletteWheel spinAnim={spinAnim} ballAnim={ballAnim} winnerIndex={winnerIndex} />
+            </LinearGradient>
+          </View>
           {isResolved && room.current_number !== null && (
             <View style={[styles.winBubble, { backgroundColor: pocketColor(room.current_number) }]}>
               <Text style={styles.winBubbleNum}>{String(room.current_number)}</Text>
@@ -542,7 +573,10 @@ const styles = StyleSheet.create({
   walletRow: { flexDirection: "row", gap: 6, marginVertical: 4 },
   walletPill: { flex: 1, height: 38, borderRadius: 19, backgroundColor: "rgba(8,8,20,0.8)", borderWidth: 1, borderColor: "rgba(212,175,55,0.22)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
   walletText: { color: "#FFFFFF", fontWeight: "900", fontSize: 13 },
-  wheelContainer: { alignItems: "center", justifyContent: "center", marginVertical: 4 },
+  wheelContainer: { alignItems: "center", justifyContent: "center", marginVertical: 6, position: "relative" },
+  tableFelt: { position: "absolute", width: WHEEL_SIZE + 90, height: WHEEL_SIZE + 90, borderRadius: (WHEEL_SIZE + 90) / 2, opacity: 0.85 },
+  wheelFrame: { borderRadius: (WHEEL_SIZE + 24) / 2, padding: 10, shadowColor: "#000", shadowOpacity: 0.45, shadowRadius: 14, shadowOffset: { width: 0, height: 8 } },
+  wheelFrameInner: { borderRadius: (WHEEL_SIZE + 12) / 2, padding: 6, borderWidth: 2, borderColor: "rgba(255,215,0,0.35)" },
   winBubble: { position: "absolute", width: 70, height: 70, borderRadius: 35, borderWidth: 3, borderColor: "#FFD700", alignItems: "center", justifyContent: "center" },
   winBubbleNum: { color: "#FFFFFF", fontSize: 24, fontWeight: "900" },
   winBubbleColor: { color: "#FFD700", fontSize: 9, fontWeight: "900" },
