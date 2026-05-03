@@ -1,6 +1,43 @@
 # Changelog
 
+## 2026-05-03 — Session 5 (Forked)
+
+### Completed
+- **Sound Effects System**: Created `src/utils/SoundManager.ts` using `expo-audio@1.1.1`. Uses `createAudioPlayer` (create-and-play pattern) for 12 synthesized WAV sounds stored in `assets/sounds/`.
+- **12 Synthesized Casino Sounds**: Generated via Python `wave` module — click, coin, chip, win, big_win, lose, card_deal, cannon, spin, reel_stop, roulette_ball, fish_catch. All valid audio, sizes 7KB–378KB.
+- **Global Mute Toggle**: Added 🔊/🔇 button (testID='mute-toggle') in main lobby header. State persisted in AsyncStorage (`casino_muted`). Toggle is instant and icon-reactive.
+- **Slots sounds**: `playSpinStart()` on spin, `playBigWin()` for jackpot/bonus/big-win, `playWin()` for regular win, `playLose()` for no win.
+- **Fishing sounds**: `playCannon()` on every shot, `playFishCatch()` on successful catch.
+- **Blackjack sounds**: `playChip()` in placeBet, `playCardDeal()` on deal + hit/double, `playBigWin()` for win/blackjack, `playLose()` for dealer win.
+- **Roulette sounds**: `playChip()` on bet placement, `playRouletteBall()` on spin start, `playWin()`/`playLose()` on result.
+- **Poker sounds**: `playChip()` on ante bet, 3x staggered `playCardDeal()` (0/150/300ms) on deal, `playWin()`/`playLose()` on action result.
+- **100% E2E Testing**: Iteration 16 — all 5 games verified working post-integration, mute toggle tested (icon change + persistence), zero JS errors.
+
 ## 2026-05-02 — Session 4 (Forked)
+
+### Completed
+- **Live Roulette & Three Card Poker** fully integrated into the lobby (`index.tsx`) — both games now accessible from the casino lobby with distinct themed lobby cards
+- **Token bug fixed** in both `RouletteGame.tsx` and `PokerGame.tsx`
+- **100% E2E testing** (Iteration 15): all 5 lobby cards visible, Roulette + Poker full flows verified
+
+## 2026-05-02 — Session 3 (Forked)
+
+### Completed
+- **index.tsx Refactoring**: Extracted `FullScreenFishingGame` → `FishingGame.tsx` and `FullScreenSlotGame` → `SlotsGame.tsx`
+- **Fish Swimming Animations**: Added `Animated.loop` swimX/swimY to each `FishTarget`
+- **Cannon Projectile Animation**: `ProjectileBullet` component with animated golden bullet
+- **Shadow Deprecation Warnings**: Replaced all `shadow*`/`textShadow*` with `boxShadow`/`textShadow`
+- **Admin UI Compliance Settings**: Added US State restricted-state editor
+- **Test Coverage**: 12/12 backend tests + 100% frontend Playwright tests
+
+## Earlier Sessions
+
+### Session 2
+- Implemented full Live Multiplayer Blackjack: backend (8 endpoints) + frontend (`BlackjackGame.tsx`)
+
+### Session 1
+- Built complete social casino MVP: auth, dual wallet, daily bonus, Stripe, SC redemption, admin dashboard, Gold Mine Royale slots, Fishing Royale Live arcade
+
 
 ### Completed
 - **Live Roulette Wired Up**: Imported `RouletteGame` into `index.tsx`. Added AppScreen type `"roulette"`, screen render block, and lobby card with custom SVG `RouletteWheelIcon` (8 alternating red/black/green sectors with gold border).
