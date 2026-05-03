@@ -251,16 +251,21 @@ function FishTarget({
     const dir = fish.direction < 0 ? -1 : 1;
     const screenWidth = width || 360;
     const minX = Math.max(18, spriteSize * 0.6);
-    const maxX = Math.max(minX + 24, screenWidth - spriteSize * 0.6);
+    const maxX = Math.max(minX + 120, screenWidth - spriteSize * 0.6);
     const start = Math.min(Math.max((fish.x / 100) * screenWidth, minX), maxX);
-    const travel = Math.max(120, maxX - minX);
-    const dur = Math.round((travel / speed) * 40);
+    const travel = Math.max(220, maxX - minX);
+    const dur = Math.round((travel / speed) * 35);
 
     swimTrack.setValue(start);
+    let firstTarget = dir > 0 ? maxX : minX;
+    if (Math.abs(start - firstTarget) < 2) {
+      firstTarget = dir > 0 ? minX : maxX;
+    }
+    const secondTarget = firstTarget === maxX ? minX : maxX;
     const xLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(swimTrack, { toValue: dir > 0 ? maxX : minX, duration: dur, easing: Easing.inOut(Easing.linear), useNativeDriver: true }),
-        Animated.timing(swimTrack, { toValue: dir > 0 ? minX : maxX, duration: dur, easing: Easing.inOut(Easing.linear), useNativeDriver: true }),
+        Animated.timing(swimTrack, { toValue: firstTarget, duration: dur, easing: Easing.linear, useNativeDriver: true }),
+        Animated.timing(swimTrack, { toValue: secondTarget, duration: dur, easing: Easing.linear, useNativeDriver: true }),
       ])
     );
     const yLoop = Animated.loop(

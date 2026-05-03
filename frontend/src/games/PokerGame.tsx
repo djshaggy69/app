@@ -140,6 +140,17 @@ export default function PokerGame({
     return () => clearInterval(interval);
   }, [room?.room_id, token]);
 
+  useEffect(() => {
+    if (!room) return;
+    if (room.status === "betting_1") {
+      setMessage("Three cards dealt. Place your first bet or fold.");
+    } else if (room.status === "betting_2") {
+      setMessage("Fourth card dealt. Place your final bet or fold.");
+    } else if (room.status === "resolved") {
+      setMessage("Showdown complete.");
+    }
+  }, [room?.status]);
+
   const loadTables = async () => {
     try {
       const d = await apiFetch("/game/poker/tables");

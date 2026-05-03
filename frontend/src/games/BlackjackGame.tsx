@@ -571,6 +571,8 @@ export default function BlackjackGame({
 
   const currentBalance =
     currency === "gc" ? wallet.gold_coins : wallet.sweeps_coins;
+  const playerId = userId || wallet.user_id;
+  const meInRoom = room?.players?.find((p) => p.user_id === playerId);
 
   const showCelebration = useCallback(
     (next: Celebration) => {
@@ -790,8 +792,6 @@ export default function BlackjackGame({
     }
   }, [room?.room_id, refreshRoom]);
 
-  const playerId = userId || wallet.user_id;
-  const meInRoom = room?.players?.find((p) => p.user_id === playerId);
   const isMyTurn =
     meInRoom &&
     room?.status === "playing" &&
