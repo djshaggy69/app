@@ -62,3 +62,7 @@ Build a mobile-first social casino app. Features: dual-currency (Gold Coins GC +
 - Audio: replaced background music and slots SFX with provided casino pack; added reel spin loop + jackpot sound
 - Roulette: wheel + ball animation now lands on backend winning slot, added 3D table styling
 - Fishing: smoothed swim motion and reduced hit pop to prevent jumpy clicks
+- Fishing: upgraded to continuous back-and-forth swim across the lane
+- Roulette: spin alignment fixed to lock ball on winning pocket consistently
+- Poker: converted Three Card Poker to Five Card Stud (5-card deal + auto-resolve)
+- Blackjack: bet panel now appears reliably with auto-join fallback
