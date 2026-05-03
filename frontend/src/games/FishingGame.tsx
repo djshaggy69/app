@@ -25,7 +25,7 @@ import Svg, {
 } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CelebrationOverlay } from "../components/SharedComponents";
-import { FISH_SPRITES, REEF_BG } from "../utils/FishSprites";
+import { FISH_SPRITES, FISH_VARIANTS, REEF_BG } from "../utils/FishSprites";
 import type {
   Wallet,
   FishingFish,
@@ -107,6 +107,10 @@ const FISH_SPRITE_SCALE: Record<string, number> = {
   shark: 1.4,
   whale: 1.6,
 };
+
+function hashCode(value: string) {
+  return value.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
+}
 
 function shiftColor(hex: string, amount: number) {
   const raw = hex.replace("#", "");
@@ -233,7 +237,11 @@ function FishTarget({
   const spriteKey = FISH_SPRITE_MAP[fish.type];
   const spriteScale = FISH_SPRITE_SCALE[fish.type] ?? 1.2;
   const spriteSize = Math.max(44, fish.size * spriteScale);
-  const spriteSource = spriteKey ? { uri: FISH_SPRITES[spriteKey] } : null;
+  const variantSprites = FISH_VARIANTS[fish.type as keyof typeof FISH_VARIANTS];
+  const variantSprite = variantSprites?.length
+    ? variantSprites[Math.abs(hashCode(fish.fish_id || fish.name || fish.type)) % variantSprites.length]
+    : null;
+  const spriteSource = variantSprite ? { uri: variantSprite } : spriteKey ? { uri: FISH_SPRITES[spriteKey] } : null;
 
   // Continuous swimming animation
   useEffect(() => {
@@ -924,7 +932,7 @@ const styles = StyleSheet.create({
   fishingJackpotValue: { color: "#FFFFFF", fontSize: 15, fontWeight: "900" },
   fishingArena: { flex: 1, minHeight: 400, borderRadius: 26, backgroundColor: "rgba(2,16,36,0.82)", borderWidth: 2, borderColor: "rgba(0,194,255,0.45)", overflow: "hidden" },
   /* ─── Reef Backdrop ─── */
-  reefPhoto: { ...StyleSheet.absoluteFillObject, opacity: 0.68 },
+  reefPhoto: { ...StyleSheet.absoluteFillObject, opacity: 0.48 },
   reefWaterLayer: { ...StyleSheet.absoluteFillObject, overflow: "hidden" },
   reefDepthOverlay: { ...StyleSheet.absoluteFillObject, opacity: 0.85 },
   causticsLayer: { position: "absolute", top: -10, bottom: -10, left: -60, right: -60, backgroundColor: "rgba(180,255,255,0.08)", opacity: 0.4 },

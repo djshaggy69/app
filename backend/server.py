@@ -81,7 +81,7 @@ FISH_TYPES = [
     {"type": "angler", "name": "Crystal Angler", "multiplier": 2.4, "difficulty": 0.30, "color": "#00E5FF", "size": 54},
     {"type": "turtle", "name": "Vault Turtle", "multiplier": 3.6, "difficulty": 0.42, "color": "#35D07F", "size": 64},
     {"type": "shark", "name": "Ruby Shark", "multiplier": 5.5, "difficulty": 0.58, "color": "#FF3B6B", "size": 74},
-    {"type": "whale", "name": "Jackpot Whale", "multiplier": 10.0, "difficulty": 0.78, "color": "#9B5CFF", "size": 88},
+    {"type": "whale", "name": "Reef Crab Boss", "multiplier": 10.0, "difficulty": 0.9, "color": "#9B5CFF", "size": 92, "armor": 2},
 ]
 
 
@@ -400,10 +400,10 @@ async def get_slot_bonus(user_id: str, currency: str | None = None) -> dict | No
 
 
 def generate_fish(index: int | None = None) -> dict:
-    fish_type = random.choices(FISH_TYPES, weights=[34, 27, 19, 14, 6], k=1)[0]
+    fish_type = random.choices(FISH_TYPES, weights=[30, 24, 18, 14, 14], k=1)[0]
     lane = random.randint(0, 4) if index is None else index % 5
     direction = random.choice([-1, 1])
-    return {
+    fish = {
         "fish_id": f"fish_{uuid.uuid4().hex[:10]}",
         "type": fish_type["type"],
         "name": fish_type["name"],
@@ -417,6 +417,9 @@ def generate_fish(index: int | None = None) -> dict:
         "speed": round(random.uniform(0.35, 1.25), 2),
         "spawned_at": now_iso(),
     }
+    if "armor" in fish_type:
+        fish["armor"] = fish_type["armor"]
+    return fish
 
 
 def drift_fish(fish: dict) -> dict:
@@ -1281,8 +1284,17 @@ async def shoot_fish(input_data: FishingShootRequest, user: UserResponse = Depen
 
     hit_chance = max(0.18, min(0.86, 0.78 - float(target.get("difficulty", 0.35)) + min(0.12, bet / max_bet * 0.12)))
     hit = random.random() < hit_chance
+    boss_weakened = False
     win_amount = 0.0
     final_wallet = wallet_after_bet
+    if hit and target.get("type") == "whale":
+        armor = int(target.get("armor", 1))
+        if armor > 1:
+            boss_weakened = True
+            hit = False
+            updated_target = target.copy()
+            updated_target["armor"] = armor - 1
+            fish_list[target_index] = updated_target
     if hit:
         win_amount = round(bet * float(target.get("multiplier", 1.5)), 2)
         final_wallet = await db.wallets.find_one_and_update(
@@ -1298,7 +1310,7 @@ async def shoot_fish(input_data: FishingShootRequest, user: UserResponse = Depen
     for player in players:
         if player.get("user_id") == user.user_id:
             player["shots"] = int(player.get("shots", 0)) + 1
-            player["hits"] = int(player.get("hits", 0)) + (1 if hit else 0)
+            player["hits"] = int(player.get("hits", 0)) + (1 if hit or boss_weakened else 0)
             player["score"] = round(float(player.get("score", 0)) + win_amount, 2)
             player["last_seen"] = now_iso()
 
@@ -1310,7 +1322,10 @@ async def shoot_fish(input_data: FishingShootRequest, user: UserResponse = Depen
     room.update({"fish": fish_list, "players": players, "jackpot_meter": jackpot_meter})
     room_payload = await fishing_room_response(room, user)
     unit = "SC" if input_data.currency == "sc" else "GC"
-    message = f"Caught {target['name']} for {win_amount:g} {unit}!" if hit else f"Missed {target['name']}. Reload and fire again."
+    if boss_weakened:
+        message = "Crab Boss armor cracked! Hit again."
+    else:
+        message = f"Caught {target['name']} for {win_amount:g} {unit}!" if hit else f"Missed {target['name']}. Reload and fire again."
     return FishingShootResponse(hit=hit, target=target, win_amount=win_amount, message=message, room=room_payload, wallet=WalletResponse(**final_wallet))
 
 

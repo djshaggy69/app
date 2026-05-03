@@ -85,6 +85,8 @@ const extra = Constants.expoConfig?.extra as { EXPO_PUBLIC_BACKEND_URL?: string 
 const BACKEND_URL = extra?.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_BACKEND_URL || "";
 const API_URL = `${BACKEND_URL}/api`;
 const TOKEN_KEY = "flat_mountain_session_token";
+const USER_CACHE_KEY = "flat_mountain_cached_user";
+const WALLET_CACHE_KEY = "flat_mountain_cached_wallet";
 const SLOT_POOL = ["SEVEN", "WILD", "CROWN", "DIAMOND", "BAR", "BELL", "CHERRY", "HORSESHOE"];
 const INITIAL_GRID = [
   ["CROWN", "BAR", "DIAMOND", "BELL", "CHERRY"],
@@ -304,6 +306,8 @@ export default function Index() {
     setUser(payload.user);
     setWallet(payload.wallet);
     await AsyncStorage.setItem(TOKEN_KEY, payload.token);
+    await AsyncStorage.setItem(USER_CACHE_KEY, JSON.stringify(payload.user));
+    await AsyncStorage.setItem(WALLET_CACHE_KEY, JSON.stringify(payload.wallet));
   };
 
   const loadTransactions = async (authToken = token) => {
@@ -449,6 +453,7 @@ export default function Index() {
           setMessage("Payment successful. Coins added to your wallet.");
           await loadTransactions(authToken);
           if (typeof window !== "undefined") window.history.replaceState({}, "", window.location.pathname);
+          if (typeof window !== "undefined") sessionStorage.removeItem("pendingToken");
           // Fire in-app toast + OS-level notification
           const storedPkg = typeof window !== "undefined" ? sessionStorage.getItem("pendingPkg") : null;
           if (storedPkg) { try { pendingPackageRef.current = JSON.parse(storedPkg); } catch {} sessionStorage.removeItem("pendingPkg"); }
@@ -512,35 +517,60 @@ export default function Index() {
       }
 
       const savedToken = await AsyncStorage.getItem(TOKEN_KEY);
-      if (!savedToken) {
+      const pendingToken = Platform.OS === "web" && typeof window !== "undefined" ? sessionStorage.getItem("pendingToken") : null;
+      const sessionToken = savedToken || pendingToken;
+      const cachedUserRaw = await AsyncStorage.getItem(USER_CACHE_KEY);
+      const cachedWalletRaw = await AsyncStorage.getItem(WALLET_CACHE_KEY);
+      if (sessionToken) {
+        setToken(sessionToken);
+        if (cachedUserRaw && cachedWalletRaw) {
+          try {
+            setUser(JSON.parse(cachedUserRaw));
+            setWallet(JSON.parse(cachedWalletRaw));
+          } catch {
+            // ignore cache parse errors
+          }
+        }
+      }
+      if (!sessionToken) {
         setLoading(false);
         return;
       }
       try {
-        const data = await apiFetch("/auth/me", {}, savedToken);
-        setToken(savedToken);
+        const data = await apiFetch("/auth/me", {}, sessionToken);
+        setToken(sessionToken);
         setUser(data.user);
         setWallet(data.wallet);
-        await loadTransactions(savedToken);
+        await AsyncStorage.setItem(USER_CACHE_KEY, JSON.stringify(data.user));
+        await AsyncStorage.setItem(WALLET_CACHE_KEY, JSON.stringify(data.wallet));
+        if (pendingToken && typeof window !== "undefined") sessionStorage.removeItem("pendingToken");
+        await loadTransactions(sessionToken);
         await loadPackages();
         await loadEligibility();
-        await loadDailyBonusStatus(savedToken);
-        await loadSlotBonusStatus(savedToken);
+        await loadDailyBonusStatus(sessionToken);
+        await loadSlotBonusStatus(sessionToken);
         // Handle Stripe payment redirect
         const checkoutParam = Platform.OS === "web" && typeof window !== "undefined"
           ? new URLSearchParams(window.location.search || "").get("checkout") : null;
         if (checkoutParam === "cancel") {
           setMessage("Payment cancelled — no charges were made.");
           setScreen("store");
-          if (typeof window !== "undefined") window.history.replaceState({}, "", window.location.pathname);
+          if (typeof window !== "undefined") {
+            sessionStorage.removeItem("pendingToken");
+            window.history.replaceState({}, "", window.location.pathname);
+          }
         }
         const checkoutSessionId = getCheckoutSessionId();
         if (checkoutSessionId && checkoutParam === "success") {
           setScreen("store");
-          await confirmPayment(checkoutSessionId, savedToken);
+          await confirmPayment(checkoutSessionId, sessionToken);
         }
-      } catch {
-        await AsyncStorage.removeItem(TOKEN_KEY);
+      } catch (error) {
+        if (!cachedUserRaw || !cachedWalletRaw) {
+          await AsyncStorage.removeItem(TOKEN_KEY);
+          setToken(null);
+        }
+        setMessage(error instanceof Error ? error.message : "Session restore failed. Please sign in again.");
       } finally {
         setLoading(false);
       }
@@ -651,6 +681,8 @@ export default function Index() {
       await apiFetch("/auth/logout", { method: "POST" });
     } catch {}
     await AsyncStorage.removeItem(TOKEN_KEY);
+    await AsyncStorage.removeItem(USER_CACHE_KEY);
+    await AsyncStorage.removeItem(WALLET_CACHE_KEY);
     setToken(null);
     setUser(null);
     setWallet(null);
@@ -795,7 +827,10 @@ export default function Index() {
       }
       if (Platform.OS === "web" && typeof window !== "undefined") {
         // Persist package info to survive the Stripe page-redirect and back
-        try { sessionStorage.setItem("pendingPkg", JSON.stringify(pendingPackageRef.current)); } catch {}
+        try {
+          sessionStorage.setItem("pendingPkg", JSON.stringify(pendingPackageRef.current));
+          if (token) sessionStorage.setItem("pendingToken", token);
+        } catch {}
         window.location.href = data.checkout_url;
       } else {
         const result = await WebBrowser.openBrowserAsync(data.checkout_url);
