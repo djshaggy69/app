@@ -233,6 +233,7 @@ function FishTarget({
   const swimY = useRef(new Animated.Value(0)).current;
   const swimRotate = useRef(new Animated.Value(0)).current;
   const hitScale = useRef(new Animated.Value(1)).current;
+  const fishIdRef = useRef<string | null>(null);
   const baseColor = fish.type === "whale" ? "#F97316" : fish.color || "#7DD3FC";
   const fishLabel = FISH_TYPE_LABELS[fish.type] || fish.name || "Reef Fish";
   const spriteKey = FISH_SPRITE_MAP[fish.type];
@@ -253,13 +254,18 @@ function FishTarget({
     const minX = Math.max(18, spriteSize * 0.6);
     const maxX = Math.max(minX + 120, screenWidth - spriteSize * 0.6);
     const start = Math.min(Math.max((fish.x / 100) * screenWidth, minX), maxX);
-    const travel = Math.max(220, maxX - minX);
-    const dur = Math.round((travel / speed) * 35);
-
-    swimTrack.setValue(start);
+    const dur = Math.round(6000 / speed);
+    const isNewFish = fishIdRef.current !== fish.fish_id;
+    fishIdRef.current = fish.fish_id;
+    if (isNewFish) {
+      swimTrack.setValue(start);
+    }
+    const currentValue = typeof (swimTrack as any).__getValue === "function"
+      ? (swimTrack as any).__getValue()
+      : start;
     let firstTarget = dir > 0 ? maxX : minX;
-    if (Math.abs(start - firstTarget) < 2) {
-      firstTarget = dir > 0 ? minX : maxX;
+    if (Math.abs(currentValue - firstTarget) < 2) {
+      firstTarget = firstTarget === maxX ? minX : maxX;
     }
     const secondTarget = firstTarget === maxX ? minX : maxX;
     const xLoop = Animated.loop(
@@ -288,7 +294,7 @@ function FishTarget({
       yLoop.stop();
       rotLoop.stop();
     };
-  }, [fish.fish_id, fish.speed, fish.direction, fish.x, spriteSize, width]);
+  }, [fish.fish_id, fish.speed, fish.direction, spriteSize, width]);
 
   // Hit scale pulse animation
   useEffect(() => {
