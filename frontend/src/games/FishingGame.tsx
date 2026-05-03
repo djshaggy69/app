@@ -4,6 +4,7 @@ import {
   View,
   Text,
   Pressable,
+  Image,
   ScrollView,
   SafeAreaView,
   StyleSheet,
@@ -24,6 +25,7 @@ import Svg, {
 } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CelebrationOverlay } from "../components/SharedComponents";
+import { FISH_SPRITES, REEF_BG } from "../utils/FishSprites";
 import type {
   Wallet,
   FishingFish,
@@ -88,6 +90,22 @@ const FISH_TYPE_LABELS: Record<string, string> = {
   turtle: "Sea Turtle",
   shark: "Reef Shark",
   whale: "Reef Crab Boss",
+};
+
+const FISH_SPRITE_MAP: Record<string, keyof typeof FISH_SPRITES> = {
+  minnow: "MINNOW",
+  angler: "ANGLER",
+  turtle: "TURTLE",
+  shark: "SHARK",
+  whale: "CRAB_BOSS",
+};
+
+const FISH_SPRITE_SCALE: Record<string, number> = {
+  minnow: 1.1,
+  angler: 1.25,
+  turtle: 1.25,
+  shark: 1.4,
+  whale: 1.6,
 };
 
 function shiftColor(hex: string, amount: number) {
@@ -212,6 +230,10 @@ function FishTarget({
   const hitScale = useRef(new Animated.Value(1)).current;
   const baseColor = fish.type === "whale" ? "#F97316" : fish.color || "#7DD3FC";
   const fishLabel = FISH_TYPE_LABELS[fish.type] || fish.name || "Reef Fish";
+  const spriteKey = FISH_SPRITE_MAP[fish.type];
+  const spriteScale = FISH_SPRITE_SCALE[fish.type] ?? 1.2;
+  const spriteSize = Math.max(44, fish.size * spriteScale);
+  const spriteSource = spriteKey ? { uri: FISH_SPRITES[spriteKey] } : null;
 
   // Continuous swimming animation
   useEffect(() => {
@@ -257,7 +279,8 @@ function FishTarget({
     }).start();
   }, [active]);
 
-  const halfTouchSize = (fish.size + 32) / 2;
+  const touchSize = spriteSize + 28;
+  const halfTouchSize = touchSize / 2;
   const rotate = swimRotate.interpolate({ inputRange: [0, 1], outputRange: ["-3deg", "3deg"] });
 
   return (
@@ -269,8 +292,8 @@ function FishTarget({
         position: "absolute",
         left: `${fish.x}%`,
         top: `${fish.y}%`,
-        width: fish.size + 32,
-        height: fish.size + 32,
+        width: touchSize,
+        height: touchSize,
         transform: [{ translateX: -halfTouchSize }],
         alignItems: "center",
         justifyContent: "center",
@@ -278,8 +301,8 @@ function FishTarget({
     >
       <Animated.View
         style={{
-          width: fish.size,
-          height: fish.size * 0.72,
+          width: spriteSize,
+          height: spriteSize,
           alignItems: "center",
           justifyContent: "center",
           transform: [
@@ -293,7 +316,11 @@ function FishTarget({
       >
         <View style={[styles.fishGlow, { backgroundColor: baseColor }]} />
         <View style={styles.fishShadow} />
-        <FishArt type={fish.type} size={fish.size} baseColor={baseColor} />
+        {spriteSource ? (
+          <Image source={spriteSource} style={[styles.fishSprite, { width: spriteSize, height: spriteSize }]} resizeMode="contain" />
+        ) : (
+          <FishArt type={fish.type} size={fish.size} baseColor={baseColor} />
+        )}
         {active && (
           <View
             style={[
@@ -338,6 +365,7 @@ function FishingReefBackdrop() {
 
   return (
     <View style={StyleSheet.absoluteFillObject}>
+      <Image source={{ uri: REEF_BG }} style={styles.reefPhoto} resizeMode="cover" />
       <Animated.View style={[styles.reefWaterLayer, { transform: [{ translateY: driftY }] }]}>
         <LinearGradient
           colors={["#041B3D", "#0B5E74", "#0B384D", "#061129"]}
@@ -896,6 +924,7 @@ const styles = StyleSheet.create({
   fishingJackpotValue: { color: "#FFFFFF", fontSize: 15, fontWeight: "900" },
   fishingArena: { flex: 1, minHeight: 400, borderRadius: 26, backgroundColor: "rgba(2,16,36,0.82)", borderWidth: 2, borderColor: "rgba(0,194,255,0.45)", overflow: "hidden" },
   /* ─── Reef Backdrop ─── */
+  reefPhoto: { ...StyleSheet.absoluteFillObject, opacity: 0.68 },
   reefWaterLayer: { ...StyleSheet.absoluteFillObject, overflow: "hidden" },
   reefDepthOverlay: { ...StyleSheet.absoluteFillObject, opacity: 0.85 },
   causticsLayer: { position: "absolute", top: -10, bottom: -10, left: -60, right: -60, backgroundColor: "rgba(180,255,255,0.08)", opacity: 0.4 },
@@ -908,6 +937,7 @@ const styles = StyleSheet.create({
   fishingLoader: { marginTop: 160 },
   fishGlow: { position: "absolute", width: "140%", height: "140%", borderRadius: 999, opacity: 0.2 },
   fishShadow: { position: "absolute", bottom: -6, width: "85%", height: "30%", borderRadius: 999, backgroundColor: "rgba(1,6,14,0.4)", opacity: 0.6 },
+  fishSprite: { alignSelf: "center" },
   impactBurst: { position: "absolute", width: 86, height: 86, borderRadius: 43, borderWidth: 4, opacity: 0.85 },
   impactBurstHit: { borderColor: "#FFD700", backgroundColor: "rgba(255,215,0,0.20)" },
   impactBurstMiss: { borderColor: "#FFFFFF", backgroundColor: "rgba(255,255,255,0.10)" },
