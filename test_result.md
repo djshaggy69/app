@@ -842,14 +842,40 @@ frontend:
           agent: "main"
           comment: "Added Live Blackjack card to lobby with green theme. Verified visible in screenshot."
 
+  - task: "Background Music Loop"
+    implemented: true
+    working: "NA"
+    file: "src/utils/SoundManager.ts"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Updated SoundManager.ts to add a persistent _bgPlayer that loads bg_casino.wav, sets loop=true and volume=0.22, and plays on init(). setMuted() pauses/resumes the background track. The file bg_casino.wav is confirmed at /app/frontend/assets/sounds/bg_casino.wav."
+
+  - task: "Slots Paytable Modal"
+    implemented: true
+    working: "NA"
+    file: "src/games/SlotsGame.tsx"
+    stuck_count: 0
+    priority: "medium"
+    needs_retesting: true
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Replaced simple SlotInfoPanel with full PaytableModal using React Native Modal (animationType=slide). Shows all 8 symbols (SEVEN/WILD/CROWN/DIAMOND/BAR/BELL/CHERRY/HORSESHOE) with exact backend multipliers (3x/4x/5x), special symbol explanations for WILD and CROWN scatter, 5 game rules, and a 10 FIXED PAYLINES badge. Triggered by the info (?) button in Slots top bar. testID='slot-info-close' on the close button."
+
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 2
-  run_ui: false
+  test_sequence: 3
+  run_ui: true
 
 test_plan:
-  current_focus: []
+  current_focus:
+    - "Background Music Loop"
+    - "Slots Paytable Modal"
   stuck_tasks: []
   test_all: false
   test_priority: "high_first"
@@ -859,3 +885,5 @@ agent_communication:
       message: "Implemented full Blackjack game backend with 8 new endpoints. All are on /api/game/blackjack/*. Please test the complete flow: 1) Get tables, 2) Join table, 3) Place bet (auto-deals), 4) Hit/Stand/Double, 5) Round resolution with wallet credits, 6) New round. Test credentials: email=test.player.1777681350@example.com password=Password123! - First login to get token, then use it for all blackjack endpoints."
     - agent: "testing"
       message: "✅ ALL BLACKJACK BACKEND TESTS PASSED! Tested all 8 endpoints with comprehensive flow. Created backend_test.py for automated testing. Key validations: (1) Tables API returns 3 tables with correct data, (2) Join/quick-join works, (3) Bet deducts wallet and deals cards correctly, (4) Dealer's second card properly hidden during play, (5) Hit draws cards and detects bust, (6) Stand triggers dealer turn and resolution, (7) Round resolution calculates outcomes correctly (won/lost/push/blackjack), (8) Winnings credited to wallet with transactions, (9) Double down doubles bet and draws one card, (10) New round resets table. No critical issues found. Backend is production-ready."
+    - agent: "main"
+      message: "Implemented 2 new polish features: (1) Background music loop — SoundManager.ts now loads bg_casino.wav as a looping ambient track at volume 0.22, starts on app init, pauses/resumes with the mute toggle. (2) Slots Paytable Modal — replaced the old 4-bullet SlotInfoPanel with a full-screen slide-up Modal showing all 8 symbol multipliers from the backend, WILD/CROWN special rules, and game rules. Please test: Login with test.player.1777681350@example.com / Password123! → navigate to Slots → tap the (?) info button → verify the paytable modal slides up with all 8 symbols visible. Close with X. Also verify the lobby loads without JS errors (bg music should start automatically). The app URL is https://sweeps-social.preview.emergentagent.com"

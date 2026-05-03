@@ -6,6 +6,8 @@ import {
   SafeAreaView,
   StyleSheet,
   TextInput,
+  Modal,
+  ScrollView,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -32,23 +34,102 @@ function JackpotTile({
   );
 }
 
-/* ─── Info Panel ─── */
-function SlotInfoPanel({ onClose }: { onClose: () => void }) {
+/* ─── Paytable Data ─── */
+const PAYTABLE_DATA = [
+  { key: "SEVEN",     icon: "numeric-7-box",    color: "#FF2E2E", label: "SEVEN",     x3: 20,  x4: 100, x5: 750 },
+  { key: "WILD",      icon: "star-four-points", color: "#9B5CFF", label: "WILD",      x3: 12,  x4: 60,  x5: 300 },
+  { key: "CROWN",     icon: "crown",            color: "#FFD700", label: "CROWN",     x3: 10,  x4: 45,  x5: 180 },
+  { key: "DIAMOND",   icon: "diamond-stone",    color: "#00E5FF", label: "DIAMOND",   x3: 8,   x4: 35,  x5: 120 },
+  { key: "BAR",       icon: "gold",             color: "#FFB000", label: "BAR",       x3: 5,   x4: 22,  x5: 80  },
+  { key: "BELL",      icon: "bell-ring",        color: "#FFDD75", label: "BELL",      x3: 4,   x4: 16,  x5: 50  },
+  { key: "CHERRY",    icon: "fruit-cherries",   color: "#FF3B6B", label: "CHERRY",    x3: 3,   x4: 10,  x5: 30  },
+  { key: "HORSESHOE", icon: "horseshoe",        color: "#35D07F", label: "HORSESHOE", x3: 2,   x4: 6,   x5: 18  },
+] as const;
+
+/* ─── Paytable Modal ─── */
+function PaytableModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   return (
-    <View style={styles.slotInfoOverlay}>
-      <View style={styles.slotInfoCard}>
-        <View style={styles.slotInfoHeader}>
-          <Text style={styles.slotInfoTitle}>Gold Mine Pays</Text>
-          <Pressable testID="slot-info-close" onPress={onClose} hitSlop={10}>
-            <Ionicons name="close" size={22} color="#FFFFFF" />
-          </Pressable>
-        </View>
-        <Text style={styles.slotInfoText}>• 10 paylines active every spin</Text>
-        <Text style={styles.slotInfoText}>• WILD substitutes for paying symbols</Text>
-        <Text style={styles.slotInfoText}>• 3+ CROWN scatters award free spins</Text>
-        <Text style={styles.slotInfoText}>• Free spin wins pay with 2x multiplier</Text>
-      </View>
-    </View>
+    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
+      <LinearGradient colors={["#090315", "#210B2F", "#100612"]} style={styles.ptContainer}>
+        <SafeAreaView>
+          <View style={styles.ptHeader}>
+            <View style={{ flex: 1 }} />
+            <Text style={styles.ptTitle}>PAYTABLE</Text>
+            <Pressable testID="slot-info-close" onPress={onClose} style={styles.ptClose} hitSlop={12}>
+              <Ionicons name="close" size={24} color="#FFE9A3" />
+            </Pressable>
+          </View>
+          <Text style={styles.ptSubtitle}>GOLD MINE ROYALE</Text>
+        </SafeAreaView>
+
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.ptScroll}>
+          {/* Column headers */}
+          <View style={styles.ptColHeader}>
+            <View style={styles.ptSymbolCol}><Text style={styles.ptColLabel}>SYMBOL</Text></View>
+            <View style={styles.ptMultiCol}><Text style={styles.ptColLabel}>3×</Text></View>
+            <View style={styles.ptMultiCol}><Text style={styles.ptColLabel}>4×</Text></View>
+            <View style={styles.ptMultiColBig}><Text style={styles.ptColLabel}>5×</Text></View>
+          </View>
+
+          {/* Symbol rows */}
+          {PAYTABLE_DATA.map((item, index) => (
+            <View key={item.key} style={[styles.ptRow, index % 2 === 0 ? styles.ptRowEven : styles.ptRowOdd]}>
+              <View style={styles.ptSymbolCol}>
+                <View style={[styles.ptIconBadge, { backgroundColor: item.color + "22", borderColor: item.color + "66" }]}>
+                  <MaterialCommunityIcons name={item.icon as keyof typeof MaterialCommunityIcons.glyphMap} size={22} color={item.color} />
+                </View>
+                <Text style={[styles.ptSymbolName, { color: item.color }]}>{item.label}</Text>
+              </View>
+              <View style={styles.ptMultiCol}><Text style={styles.ptMultiVal}>{item.x3}×</Text></View>
+              <View style={styles.ptMultiCol}><Text style={styles.ptMultiVal}>{item.x4}×</Text></View>
+              <View style={styles.ptMultiColBig}><Text style={[styles.ptMultiVal, styles.ptMultiValBig]}>{item.x5}×</Text></View>
+            </View>
+          ))}
+
+          {/* Special symbols */}
+          <Text style={styles.ptSectionTitle}>SPECIAL SYMBOLS</Text>
+          <View style={styles.ptSpecialCard}>
+            <View style={styles.ptSpecialRow}>
+              <MaterialCommunityIcons name="star-four-points" size={28} color="#9B5CFF" />
+              <View style={styles.ptSpecialText}>
+                <Text style={styles.ptSpecialLabel}>WILD — Universal Substitute</Text>
+                <Text style={styles.ptSpecialBody}>Replaces any symbol on a payline to complete winning combinations.</Text>
+              </View>
+            </View>
+          </View>
+          <View style={styles.ptSpecialCard}>
+            <View style={styles.ptSpecialRow}>
+              <MaterialCommunityIcons name="crown" size={28} color="#FFD700" />
+              <View style={styles.ptSpecialText}>
+                <Text style={styles.ptSpecialLabel}>CROWN — Scatter (Free Spins)</Text>
+                <Text style={styles.ptSpecialBody}>3 or more CROWN symbols anywhere on the reels triggers FREE SPINS with a 2× multiplier on all wins!</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* Game rules */}
+          <Text style={styles.ptSectionTitle}>GAME RULES</Text>
+          {[
+            { icon: "view-grid",       text: "5×3 reel grid — 10 fixed paylines every spin" },
+            { icon: "autorenew",       text: "Wins pay left to right starting from reel 1" },
+            { icon: "star-shooting",   text: "Free Spins: all wins paid at 2× multiplier" },
+            { icon: "trophy",          text: "JACKPOT: 5 SEVEN or WILD on one payline" },
+            { icon: "cash-multiple",   text: "Multipliers apply to your bet amount per payline" },
+          ].map((rule, i) => (
+            <View key={i} style={styles.ptRuleRow}>
+              <MaterialCommunityIcons name={rule.icon as keyof typeof MaterialCommunityIcons.glyphMap} size={18} color="#FFD700" />
+              <Text style={styles.ptRuleText}>{rule.text}</Text>
+            </View>
+          ))}
+
+          {/* Payline badge */}
+          <View style={styles.ptPaylineBadge}>
+            <Text style={styles.ptPaylineNum}>10</Text>
+            <Text style={styles.ptPaylineLabel}>FIXED PAYLINES</Text>
+          </View>
+        </ScrollView>
+      </LinearGradient>
+    </Modal>
   );
 }
 
@@ -310,8 +391,10 @@ export default function FullScreenSlotGame({
               opacity={celebrateOpacity}
             />
           )}
-          {showInfo && <SlotInfoPanel onClose={() => setShowInfo(false)} />}
         </View>
+
+        {/* Paytable Modal — full screen slide-up */}
+        <PaytableModal visible={showInfo} onClose={() => setShowInfo(false)} />
 
         {/* Controls */}
         <View style={styles.fullControlsDeck}>
@@ -548,4 +631,40 @@ const styles = StyleSheet.create({
   giantSpinButton: { width: 92, height: 92, borderRadius: 46, alignItems: "center", justifyContent: "center" },
   giantSpinInner: { width: 92, height: 92, borderRadius: 46, borderWidth: 3, borderColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
   fullFooterTicker: { color: "#7CFFFA", textAlign: "center", fontSize: 12, fontWeight: "900", letterSpacing: 0.6, marginBottom: 2 },
+  // ─── Paytable Modal ───
+  ptContainer: { flex: 1 },
+  ptHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 2 },
+  ptTitle: { flex: 2, color: "#FFD700", fontSize: 20, fontWeight: "900", letterSpacing: 2.5, textAlign: "center" },
+  ptClose: { flex: 1, width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(8,8,10,0.72)", borderWidth: 1, borderColor: "rgba(255,215,0,0.38)", alignItems: "center", justifyContent: "center", alignSelf: "flex-end" },
+  ptSubtitle: { color: "#A78BFA", fontSize: 12, fontWeight: "900", letterSpacing: 1.5, textAlign: "center", marginBottom: 12 },
+  ptScroll: { paddingHorizontal: 14, paddingBottom: 48 },
+  ptColHeader: { flexDirection: "row", alignItems: "center", paddingVertical: 8, borderBottomWidth: 1.5, borderBottomColor: "#D4AF37", marginBottom: 2 },
+  ptColLabel: { color: "#FFD700", fontSize: 11, fontWeight: "900", letterSpacing: 1.2, textAlign: "center" },
+  ptSymbolCol: { flex: 2.6, flexDirection: "row", alignItems: "center", gap: 7 },
+  ptMultiCol: { flex: 1, alignItems: "center" },
+  ptMultiColBig: { flex: 1.2, alignItems: "center" },
+  ptRow: { flexDirection: "row", alignItems: "center", paddingVertical: 9, borderRadius: 8, paddingHorizontal: 4, marginVertical: 1 },
+  ptRowEven: { backgroundColor: "rgba(255,255,255,0.03)" },
+  ptRowOdd: { backgroundColor: "rgba(255,215,0,0.04)" },
+  ptIconBadge: { width: 36, height: 36, borderRadius: 8, borderWidth: 1, alignItems: "center", justifyContent: "center" },
+  ptSymbolName: { fontSize: 10, fontWeight: "900", letterSpacing: 0.4 },
+  ptMultiVal: { color: "#E0E0E0", fontSize: 13, fontWeight: "700", textAlign: "center" },
+  ptMultiValBig: { color: "#FFD700", fontSize: 16, fontWeight: "900" },
+  ptSectionTitle: { color: "#FFD700", fontSize: 12, fontWeight: "900", letterSpacing: 1.8, marginTop: 20, marginBottom: 10, paddingBottom: 6, borderBottomWidth: 1, borderBottomColor: "rgba(255,215,0,0.28)" },
+  ptSpecialCard: { borderRadius: 12, backgroundColor: "rgba(255,215,0,0.05)", borderWidth: 1, borderColor: "rgba(255,215,0,0.18)", padding: 12, marginBottom: 8 },
+  ptSpecialRow: { flexDirection: "row", alignItems: "flex-start" },
+  ptSpecialText: { flex: 1, marginLeft: 10 },
+  ptSpecialLabel: { color: "#FFFFFF", fontSize: 13, fontWeight: "900", marginBottom: 4 },
+  ptSpecialBody: { color: "#C7CAD8", fontSize: 12, lineHeight: 18 },
+  ptRuleRow: { flexDirection: "row", alignItems: "flex-start", gap: 10, marginBottom: 7, backgroundColor: "rgba(255,255,255,0.03)", borderRadius: 8, padding: 10 },
+  ptRuleText: { color: "#E0E0E0", fontSize: 12, fontWeight: "600", flex: 1, lineHeight: 18 },
+  ptPaylineBadge: { marginTop: 20, alignSelf: "center", borderRadius: 18, backgroundColor: "#D4AF37", paddingHorizontal: 32, paddingVertical: 12, alignItems: "center" },
+  ptPaylineNum: { color: "#08080A", fontSize: 38, fontWeight: "900", lineHeight: 42 },
+  ptPaylineLabel: { color: "#08080A", fontSize: 11, fontWeight: "900", letterSpacing: 1.5 },
+  // ─── Legacy (kept for safety) ───
+  slotInfoOverlay: { position: "absolute", left: 14, right: 14, top: 54, zIndex: 30, alignItems: "center" },
+  slotInfoCard: { width: "100%", borderRadius: 20, backgroundColor: "rgba(8,8,20,0.96)", borderWidth: 2, borderColor: "#FFD700", padding: 16 },
+  slotInfoHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 },
+  slotInfoTitle: { color: "#FFD700", fontWeight: "900", fontSize: 20 },
+  slotInfoText: { color: "#FFFFFF", fontSize: 14, fontWeight: "700", lineHeight: 22 },
 });

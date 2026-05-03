@@ -21,8 +21,11 @@ const SOURCES: Record<SoundKey, any> = {
   fish_catch:    require("../../assets/sounds/fish_catch.wav"),
 };
 
+const BG_SOURCE = require("../../assets/sounds/bg_casino.wav");
+
 let _muted = false;
 let _audioModeSet = false;
+let _bgPlayer: ReturnType<typeof createAudioPlayer> | null = null;
 
 const SoundManager = {
   async init() {
@@ -31,10 +34,30 @@ const SoundManager = {
     try {
       await setAudioModeAsync({ playsInSilentMode: true });
     } catch {}
+    // Start looping background music
+    try {
+      if (!_bgPlayer) {
+        _bgPlayer = createAudioPlayer(BG_SOURCE);
+        _bgPlayer.loop = true;
+        _bgPlayer.volume = 0.22;
+        if (!_muted) {
+          _bgPlayer.play();
+        }
+      }
+    } catch {}
   },
 
   setMuted(v: boolean) {
     _muted = v;
+    if (_bgPlayer) {
+      try {
+        if (v) {
+          _bgPlayer.pause();
+        } else {
+          _bgPlayer.play();
+        }
+      } catch {}
+    }
   },
 
   isMuted() {
