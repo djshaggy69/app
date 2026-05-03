@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-05-03 — Session 8 (Push Notifications)
+
+### Completed
+- **`expo-notifications` installed** and configured (`~0.32.17` → resolved `55.0.22` for SDK54).
+- **`NotificationManager.ts`** created: requests OS-level notification permission silently on app boot; schedules immediate local push notification on iOS/Android after purchase; graceful no-op on web.
+- **`PaymentToast` component**: animated slide-down overlay (`spring(Y: -140→0)`) with green checkmark icon, "Purchase Confirmed! 🎰" title, gold-highlighted GC amount and package name. Renders absolutely at `zIndex: 9999`. Auto-dismisses at 5 s. X button for early dismiss.
+- **`app.json`** updated: `expo-notifications` plugin added, iOS `NSUserNotificationsUsageDescription`, Android `POST_NOTIFICATIONS` permission.
+- **sessionStorage persistence bug fixed**: `pendingPackageRef` was reset on Stripe page redirect. Fixed by storing to `sessionStorage` before redirect and restoring in `confirmPayment` — toast now shows correct "25,000 GC added from Starter Stack" (not "0 GC from Coin Package").
+- **100% tested (Iteration 20)**: 5/5 checks passing — correct GC amount, correct package name, slide animation, auto-dismiss, gold color.
+
 ## 2026-05-03 — Session 7 (Payment System)
 
 ### Completed
