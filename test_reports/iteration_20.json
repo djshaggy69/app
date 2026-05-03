@@ -1,0 +1,76 @@
+{
+  "summary": "Tested payment notification toast feature end-to-end. Completed 4 full Stripe checkout flows (4242 4242 4242 4242). Toast component appears correctly. Auto-dismiss and X-dismiss both working. Critical bug found: toast shows '0 GC added from Coin Package' instead of correct package info due to pendingPackageRef being reset on page reload. All other features (store UI, expo-notifications web graceful handling, success banner) verified working.",
+
+  "backend_issues": {
+    "critical": [],
+    "minor": []
+  },
+
+  "frontend_issues": {
+    "ui_bugs": [
+      {
+        "component": "PaymentToast",
+        "issue": "Toast shows '0 GC added from Coin Package' instead of correct GC amount and package name. Root cause: pendingPackageRef.current is a React useRef reset to null on page reload when Stripe redirects back. When confirmPayment() runs after reload, pkg=null so pkgName='Coin Package' and gc=0.",
+        "testID": "no testID on PaymentToast Pressable (X button)",
+        "priority": "HIGH"
+      },
+      {
+        "component": "PaymentToast Pressable (X dismiss button)",
+        "issue": "Missing testID='toast-dismiss-btn' on the X button Pressable. Makes automated testing harder (had to use coordinate-based click). Should add testID for reliability.",
+        "testID": "toast-dismiss-btn (missing - needs to be added)",
+        "priority": "LOW"
+      }
+    ],
+    "integration_issues": [],
+    "design_issues": [],
+    "react_native_issues": []
+  },
+
+  "feature_test_results": {
+    "toast_appears_after_payment": "PASS - Toast slides down from top with green checkmark, 'Purchase Confirmed! 🎰' title visible within 1s of payment redirect",
+    "toast_content_correct": "FAIL - Shows '0 GC added from Coin Package' instead of '25,000 GC added from Starter Stack'. pendingPackageRef is null after page reload.",
+    "toast_auto_dismiss_5s": "PASS - Toast visible at t=1s, t=3s, t=5s; gone at t=8s. 5-second auto-dismiss confirmed.",
+    "toast_x_dismiss_button": "PASS - Clicking X button at right side of toast immediately dismisses it. Confirmed via coordinate click (358, 92).",
+    "store_ui_smoke_test": "PASS - All 3 gradient package cards visible (Starter Stack ENTRY/25k GC/$4.99, Gold Reserve MOST POPULAR/150k GC/$14.99, Royal Vault VIP/500k GC/$49.99). MOST POPULAR and VIP badges confirmed. Buy buttons present.",
+    "expo_notifications_web_no_errors": "PASS - Only a warning '[expo-notifications] Listening to push token changes is not yet fully supported on web. Adding a listener will have no effect.' No JS errors, no crashes. Web gracefully handled.",
+    "payment_success_banner_store_top": "PASS - Green 'Payment successful. Coins added to your wallet.' banner appears at TOP of Store section (above package cards), with green checkmark icon. No scroll needed."
+  },
+
+  "test_report_links": [
+    "/app/test_reports/ui_iteration_assets/ui_iteration20_initial.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration20_lobby.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration20_store.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration20_t1s.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration20_t3s.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration20_t5s.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration20_t8s.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration20_x_before.jpeg",
+    "/app/test_reports/ui_iteration_assets/ui_iteration20_x_after.jpeg"
+  ],
+
+  "action_items": [
+    "HIGH: Fix toast showing '0 GC' and 'Coin Package'. The pendingPackageRef is in-memory and lost on Stripe redirect (full page reload). Fix: store pending package in sessionStorage before redirecting. e.g., sessionStorage.setItem('pendingPackage', JSON.stringify(pkg)) before window.location.href = data.checkout_url, then read it back in confirmPayment().",
+    "LOW: Add testID='toast-dismiss-btn' to the Pressable X button inside PaymentToast component for reliable automated testing."
+  ],
+
+  "critical_code_review_comments": [
+    "index.tsx buyPackage(): pendingPackageRef.current is set before redirecting to Stripe (window.location.href = data.checkout_url). This causes a full page reload when Stripe redirects back, resetting the useRef to null. The fix is to persist the package to sessionStorage before navigation.",
+    "PaymentToast Pressable: no testID attribute on the X dismiss Pressable. Should add testID='toast-dismiss-btn'."
+  ],
+
+  "updated_files": [],
+
+  "success_rate": {
+    "backend": "N/A (frontend-only test)",
+    "frontend": "85% (5/6 features working; toast content shows wrong GC/package name due to ref reset on reload)"
+  },
+
+  "seed_data_creation": "4 Stripe test payments completed during this iteration. Test wallet GC is now ~254,030. Test creds: test.player.1777681350@example.com / Password123!",
+
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+
+  "context_for_next_testing_agent": "Toast appears, auto-dismisses, and X-dismiss work. Bug: toast shows '0 GC' and 'Coin Package' because pendingPackageRef is lost on Stripe redirect page reload. Fix pending in main agent. After fix, retest that toast shows correct GC amount (e.g. 25,000) and correct package name (e.g. 'Starter Stack').",
+
+  "rca_of_issue": "Toast Content Bug (0 GC / Coin Package): React useRef values are in-memory and reset when the page component unmounts/remounts. Since Stripe checkout redirects the user away from the app (window.location.href), the entire React app is torn down and rebuilt when Stripe redirects back with ?checkout=success. The pendingPackageRef.current that was set in buyPackage() is reset to null on this page reload. confirmPayment() then reads pkg = pendingPackageRef.current === null, so it falls back to pkgName='Coin Package' and gc=0. MITIGATION: Use sessionStorage.setItem('pendingPackage', JSON.stringify(pkg)) before the window.location redirect, then in boot() or confirmPayment() read it with JSON.parse(sessionStorage.getItem('pendingPackage'))."
+}

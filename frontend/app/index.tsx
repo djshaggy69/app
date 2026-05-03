@@ -6,6 +6,7 @@ import SlotsGame from "../src/games/SlotsGame";
 import RouletteGame from "../src/games/RouletteGame";
 import PokerGame from "../src/games/PokerGame";
 import SoundManager from "../src/utils/SoundManager";
+import { requestNotificationPermissions, sendPurchaseNotification } from "../src/utils/NotificationManager";
 import Constants from "expo-constants";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
@@ -140,6 +141,72 @@ function readableApiError(data: any) {
   return detail?.msg || detail?.message || JSON.stringify(detail);
 }
 
+/* ─── Payment Toast (in-app slide-down, works on web + mobile) ─── */
+function PaymentToast({
+  visible, packageName, goldCoins, onDismiss,
+}: { visible: boolean; packageName: string; goldCoins: number; onDismiss: () => void }) {
+  const slideY = useRef(new Animated.Value(-140)).current;
+  const opacity = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (!visible) return;
+    Animated.parallel([
+      Animated.spring(slideY, { toValue: 0, useNativeDriver: true, tension: 60, friction: 9 }),
+      Animated.timing(opacity, { toValue: 1, duration: 220, useNativeDriver: true }),
+    ]).start();
+    const t = setTimeout(() => dismiss(), 5000);
+    return () => clearTimeout(t);
+  }, [visible]);
+
+  const dismiss = () => {
+    Animated.parallel([
+      Animated.timing(slideY, { toValue: -140, duration: 280, useNativeDriver: true }),
+      Animated.timing(opacity, { toValue: 0, duration: 200, useNativeDriver: true }),
+    ]).start(() => onDismiss());
+  };
+
+  if (!visible) return null;
+
+  return (
+    <Animated.View style={[toastStyles.container, { transform: [{ translateY: slideY }], opacity }]}>
+      <View style={toastStyles.iconWrap}>
+        <MaterialCommunityIcons name="check-circle" size={34} color="#10B981" />
+      </View>
+      <View style={toastStyles.body}>
+        <Text style={toastStyles.title}>Purchase Confirmed! 🎰</Text>
+        <Text style={toastStyles.sub}>
+          <Text style={toastStyles.gold}>{goldCoins.toLocaleString()} GC</Text>
+          {" added from "}
+          <Text style={toastStyles.gold}>{packageName}</Text>
+        </Text>
+      </View>
+      <Pressable onPress={dismiss} hitSlop={12}>
+        <Ionicons name="close" size={20} color="#6B7280" />
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+const toastStyles = StyleSheet.create({
+  container: {
+    position: "absolute", top: 54, left: 12, right: 12, zIndex: 9999,
+    flexDirection: "row", alignItems: "center", gap: 12,
+    borderRadius: 20, padding: 14,
+    backgroundColor: "rgba(8,8,18,0.97)",
+    borderWidth: 1.5, borderColor: "rgba(16,185,129,0.45)",
+    boxShadow: "0px 8px 32px rgba(0,0,0,0.8)",
+  } as any,
+  iconWrap: {
+    width: 48, height: 48, borderRadius: 24,
+    backgroundColor: "rgba(16,185,129,0.12)",
+    alignItems: "center", justifyContent: "center",
+  },
+  body: { flex: 1 },
+  title: { color: "#FFFFFF", fontSize: 15, fontWeight: "900", marginBottom: 3 },
+  sub: { color: "#9CA3AF", fontSize: 13, lineHeight: 18 },
+  gold: { color: "#FFD700", fontWeight: "900" },
+});
+
 export default function Index() {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -202,7 +269,11 @@ export default function Index() {
   const celebrateScale = useRef(new Animated.Value(0.6)).current;
   const celebrateOpacity = useRef(new Animated.Value(0)).current;
   const googleProcessingRef = useRef(false);
+  const pendingPackageRef = useRef<CoinPackage | null>(null);
   const [muted, setMuted] = useState(false);
+  const [toast, setToast] = useState<{ visible: boolean; packageName: string; goldCoins: number }>({
+    visible: false, packageName: "", goldCoins: 0,
+  });
 
   const currentBalance = currency === "gc" ? wallet?.gold_coins ?? 0 : wallet?.sweeps_coins ?? 0;
 
@@ -377,6 +448,13 @@ export default function Index() {
           setMessage("Payment successful. Coins added to your wallet.");
           await loadTransactions(authToken);
           if (typeof window !== "undefined") window.history.replaceState({}, "", window.location.pathname);
+          // Fire in-app toast + OS-level notification
+          const pkg = pendingPackageRef.current;
+          const pkgName = pkg?.name ?? "Coin Package";
+          const gc = pkg?.gold_coins ?? 0;
+          setToast({ visible: true, packageName: pkgName, goldCoins: gc });
+          sendPurchaseNotification(pkgName, gc);
+          pendingPackageRef.current = null;
           return;
         }
         setMessage("Payment is still processing...");
@@ -422,6 +500,7 @@ export default function Index() {
       const savedMute = await AsyncStorage.getItem("casino_muted");
       if (savedMute === "true") { setMuted(true); SoundManager.setMuted(true); }
       SoundManager.init();
+      requestNotificationPermissions();
 
       const sessionId = getGoogleSessionId();
       if (sessionId) {
@@ -698,6 +777,8 @@ export default function Index() {
 
   const buyPackage = async (packageId: string) => {
     setBusy(true);
+    // Remember which package was being purchased for the notification
+    pendingPackageRef.current = packages.find((p) => p.id === packageId) ?? null;
     try {
       const data = await apiFetch("/payments/checkout-session", {
         method: "POST",
@@ -1317,6 +1398,13 @@ export default function Index() {
           {user.role === "admin" ? <Tab id="admin" active={screen} icon="speedometer" label="Admin" onPress={setScreen} /> : <Tab id="rules" active={screen} icon="shield-checkmark" label="Rules" onPress={setScreen} />}
         </View>
       </LinearGradient>
+      {/* Payment confirmation toast — absolute overlay, always on top */}
+      <PaymentToast
+        visible={toast.visible}
+        packageName={toast.packageName}
+        goldCoins={toast.goldCoins}
+        onDismiss={() => setToast((t) => ({ ...t, visible: false }))}
+      />
     </SafeAreaView>
   );
 }
