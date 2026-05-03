@@ -345,6 +345,27 @@ frontend:
         - working: true
           agent: "main"
           comment: "Extracted with fish swimming + cannon projectile animations."
+        - working: "NA"
+          agent: "main"
+          comment: "Graphics overhaul: layered reef backdrop, caustics/bubbles animation, new fish/turtle/shark/crab SVG art, smoother swim motion, and new fish labels. Requires UI retest."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Mobile regression (iPhone 390x844). Fishing game graphics overhaul verified: reef backdrop with 14 gradients (layered reef + caustics), 24 animated elements (caustics, bubbles, fish swimming motion), 10 fish with SVG art visible, multiplier badges displayed (2.4x, 5.5x, 1.6x, 10x, 3.6x), fish labels present. Tap-to-shoot works correctly (tapped fish, received 'Missed Gold Minnow. Reload and fire again.' message). All visual elements render correctly on mobile. No critical console errors."
+
+  - task: "Store Checkout Buttons (Stripe)"
+    implemented: true
+    working: true
+    file: "app/index.tsx"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+        - working: "NA"
+          agent: "main"
+          comment: "Hardened buyPackage: purchaseBusy gating, WebBrowser checkout for native, explicit status messaging, and store empty-state reload. Needs UI retest to confirm buttons open Stripe."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Mobile regression (iPhone 390x844). Store checkout buttons verified: 3 packages render correctly (Starter Stack, Gold, Royal), buy buttons enabled and clickable, Starter Stack button successfully navigates to Stripe checkout URL (https://checkout.stripe.com/c/pay/cs_test_...). No dead clicks observed. Button disabled state only during navigation (execution context destroyed = navigation occurred). No console errors related to checkout flow."
 
   - task: "SlotsGame.tsx extraction"
     implemented: true
@@ -366,6 +387,8 @@ metadata:
 
 test_plan:
   current_focus:
+    - "FishingGame.tsx with animations"
+    - "Store Checkout Buttons (Stripe)"
     - "Live Roulette Game UI - Lobby + Table"
     - "Lobby Roulette Card with Wheel Icon"
     - "Three Card Poker Game UI - Lobby + Table"
@@ -383,6 +406,10 @@ test_plan:
   test_priority: "high_first"
 
 agent_communication:
+    - agent: "main"
+      message: "LATEST UPDATE: Fishing game received a full graphics overhaul (layered reef backdrop, animated caustics/bubbles, new SVG fish/turtle/shark/crab art, smoother swim motion, fish labels). Store checkout buttons hardened (purchaseBusy gating, WebBrowser checkout on native, explicit status messaging, store empty-state reload). Please retest Fishing UI visuals/animations and Store checkout button flow."
+    - agent: "testing"
+      message: "✅ MOBILE REGRESSION COMPLETE (iPhone 390x844, Samsung 360x800): Both tasks PASSED. (1) Fishing game graphics overhaul verified: reef backdrop with 14 gradients, 24 animated elements (caustics/bubbles/fish motion), 10 fish with SVG art + multiplier badges visible, tap-to-shoot works correctly. (2) Store checkout buttons verified: 3 packages render, Starter Stack button successfully navigates to Stripe checkout URL. No dead clicks, no critical console errors. Both features working correctly on mobile."
     - agent: "main"
       message: "SOUND EFFECTS SESSION: Added comprehensive sound system to all 5 games. Architecture: (1) SoundManager.ts at src/utils/SoundManager.ts - uses expo-audio v55 createAudioPlayer to preload 12 synthesized WAV sound files stored in assets/sounds/. WAV files are valid audio generated via Python wave module (sizes 7KB-88KB). (2) Global mute toggle button in main lobby header (testID='mute-toggle' - volume icon), mute state persisted in AsyncStorage (key=casino_muted). (3) Sound integration: Slots→playSpinStart()+win/bigWin/lose, Fishing→playCannon()+playFishCatch(), Blackjack→playChip()+playCardDeal()+playBigWin()/playLose(), Roulette→playChip()+playRouletteBall()+playWin()/playLose(), Poker→playChip()+3x staggered playCardDeal()+playWin()/playLose(). NOTES: On web, browser requires user gesture before first audio play - first sound after page load may be silent. Please verify: (a) mute button exists in header and toggles icon on click, (b) muted state persists across page refresh, (c) sounds are audible during gameplay actions."
     implemented: true

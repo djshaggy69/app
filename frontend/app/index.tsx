@@ -221,6 +221,7 @@ export default function Index() {
   const [ageConfirmed, setAgeConfirmed] = useState(true);
   const [message, setMessage] = useState("Welcome to Flat-Mountain Casino.");
   const [busy, setBusy] = useState(false);
+  const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [currency, setCurrency] = useState<"gc" | "sc">("gc");
   const [bet, setBet] = useState("100");
   const [slotGrid, setSlotGrid] = useState(INITIAL_GRID);
@@ -571,6 +572,7 @@ export default function Index() {
 
   useEffect(() => {
     if (screen === "redeem") loadRedemptions();
+    if (screen === "store") loadPackages();
     if (screen === "admin") loadAdmin();
   }, [screen, token, user?.role]);
 
@@ -778,7 +780,9 @@ export default function Index() {
   }, [screen, token, fishingRoom?.room_id]);
 
   const buyPackage = async (packageId: string) => {
-    setBusy(true);
+    if (purchaseBusy) return;
+    setPurchaseBusy(true);
+    setMessage("Opening secure checkout...");
     // Remember which package was being purchased for the notification
     pendingPackageRef.current = packages.find((p) => p.id === packageId) ?? null;
     try {
@@ -786,17 +790,25 @@ export default function Index() {
         method: "POST",
         body: JSON.stringify({ package_id: packageId, origin_url: getOriginUrl() }),
       });
+      if (!data?.checkout_url) {
+        throw new Error("Stripe checkout unavailable. Please try again.");
+      }
       if (Platform.OS === "web" && typeof window !== "undefined") {
         // Persist package info to survive the Stripe page-redirect and back
         try { sessionStorage.setItem("pendingPkg", JSON.stringify(pendingPackageRef.current)); } catch {}
         window.location.href = data.checkout_url;
       } else {
-        await Linking.openURL(data.checkout_url);
+        const result = await WebBrowser.openBrowserAsync(data.checkout_url);
+        if (result.type === "cancel") {
+          setMessage("Checkout cancelled — no charges were made.");
+        } else {
+          setMessage("Checkout opened. Return to the app after payment.");
+        }
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Checkout could not start.");
     } finally {
-      setBusy(false);
+      setPurchaseBusy(false);
     }
   };
 
@@ -1165,64 +1177,74 @@ export default function Index() {
                 <Text style={styles.testModeBannerText}>Test Mode — Use card: 4242 4242 4242 4242  |  Any CVV & future expiry</Text>
               </View>
 
-              {packages.map((pkg) => {
-                const isPopular = pkg.id === "gold";
-                const isVip = pkg.id === "royal";
-                const gradColors: [string, string] = isVip
-                  ? ["#1F0A35", "#0D0518"]
-                  : isPopular
-                  ? ["#2C1C00", "#140D00"]
-                  : ["#141420", "#0A0A14"];
-                const accentColor = isVip ? "#C084FC" : isPopular ? "#FFD700" : "#9CA3AF";
+              {packages.length === 0 ? (
+                <View style={styles.storeEmpty}>
+                  <ActivityIndicator color="#FFD700" size="large" />
+                  <Text style={styles.storeEmptyText}>Fetching live packages…</Text>
+                  <Pressable testID="reload-packages" onPress={loadPackages} style={styles.storeReloadButton}>
+                    <Text style={styles.storeReloadText}>Reload Packages</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                packages.map((pkg) => {
+                  const isPopular = pkg.id === "gold";
+                  const isVip = pkg.id === "royal";
+                  const gradColors: [string, string] = isVip
+                    ? ["#1F0A35", "#0D0518"]
+                    : isPopular
+                    ? ["#2C1C00", "#140D00"]
+                    : ["#141420", "#0A0A14"];
+                  const accentColor = isVip ? "#C084FC" : isPopular ? "#FFD700" : "#9CA3AF";
 
-                return (
-                  <View key={pkg.id} style={[styles.pkgCard, isPopular && styles.pkgCardPopular, isVip && styles.pkgCardVip]}>
-                    {isPopular && (
-                      <View style={styles.pkgPopularBadge}>
-                        <Text style={styles.pkgPopularText}>★ MOST POPULAR</Text>
-                      </View>
-                    )}
-                    {isVip && (
-                      <View style={[styles.pkgPopularBadge, styles.pkgVipBadge]}>
-                        <Text style={[styles.pkgPopularText, styles.pkgVipText]}>♛ VIP</Text>
-                      </View>
-                    )}
-                    <LinearGradient colors={gradColors} style={styles.pkgCardInner}>
-                      <View style={styles.pkgTopRow}>
-                        <View style={[styles.pkgTierBadge, { borderColor: accentColor + "44" }]}>
-                          <Text style={[styles.pkgTierText, { color: accentColor }]}>{pkg.price_label.toUpperCase()}</Text>
+                  return (
+                    <View key={pkg.id} style={[styles.pkgCard, isPopular && styles.pkgCardPopular, isVip && styles.pkgCardVip]}>
+                      {isPopular && (
+                        <View style={styles.pkgPopularBadge}>
+                          <Text style={styles.pkgPopularText}>★ MOST POPULAR</Text>
                         </View>
-                        <View style={styles.pkgCoinRow}>
-                          <Ionicons name="ellipse" size={18} color="#FFD700" />
-                          <Text style={styles.pkgGCAmount}>{pkg.gold_coins.toLocaleString()}</Text>
-                          <Text style={styles.pkgGCLabel}>GC</Text>
+                      )}
+                      {isVip && (
+                        <View style={[styles.pkgPopularBadge, styles.pkgVipBadge]}>
+                          <Text style={[styles.pkgPopularText, styles.pkgVipText]}>♛ VIP</Text>
                         </View>
-                      </View>
-                      <Text style={styles.pkgName}>{pkg.name}</Text>
-                      <View style={styles.pkgSCRow}>
-                        <Ionicons name="diamond-outline" size={14} color="#00E5FF" />
-                        <Text style={styles.pkgSCText}>+ {pkg.bonus_sweeps_coins.toFixed(2)} bonus Sweeps Coins</Text>
-                      </View>
-                      <Pressable
-                        testID={`buy-${pkg.id}`}
-                        disabled={busy}
-                        onPress={() => buyPackage(pkg.id)}
-                        style={({ pressed }) => [
-                          styles.pkgBuyButton,
-                          { backgroundColor: isPopular ? "#FFD700" : isVip ? "#C084FC" : "#1F1F2E", borderColor: accentColor },
-                          pressed && styles.pressed,
-                          busy && styles.disabled,
-                        ]}
-                      >
-                        <Ionicons name="card-outline" size={18} color={isPopular || isVip ? "#08080A" : accentColor} />
-                        <Text style={[styles.pkgBuyText, { color: isPopular || isVip ? "#08080A" : accentColor }]}>
-                          {busy ? "Opening Checkout…" : `Buy for $${pkg.amount_usd.toFixed(2)}`}
-                        </Text>
-                      </Pressable>
-                    </LinearGradient>
-                  </View>
-                );
-              })}
+                      )}
+                      <LinearGradient colors={gradColors} style={styles.pkgCardInner}>
+                        <View style={styles.pkgTopRow}>
+                          <View style={[styles.pkgTierBadge, { borderColor: accentColor + "44" }]}>
+                            <Text style={[styles.pkgTierText, { color: accentColor }]}>{pkg.price_label.toUpperCase()}</Text>
+                          </View>
+                          <View style={styles.pkgCoinRow}>
+                            <Ionicons name="ellipse" size={18} color="#FFD700" />
+                            <Text style={styles.pkgGCAmount}>{pkg.gold_coins.toLocaleString()}</Text>
+                            <Text style={styles.pkgGCLabel}>GC</Text>
+                          </View>
+                        </View>
+                        <Text style={styles.pkgName}>{pkg.name}</Text>
+                        <View style={styles.pkgSCRow}>
+                          <Ionicons name="diamond-outline" size={14} color="#00E5FF" />
+                          <Text style={styles.pkgSCText}>+ {pkg.bonus_sweeps_coins.toFixed(2)} bonus Sweeps Coins</Text>
+                        </View>
+                        <Pressable
+                          testID={`buy-${pkg.id}`}
+                          disabled={busy || purchaseBusy}
+                          onPress={() => buyPackage(pkg.id)}
+                          style={({ pressed }) => [
+                            styles.pkgBuyButton,
+                            { backgroundColor: isPopular ? "#FFD700" : isVip ? "#C084FC" : "#1F1F2E", borderColor: accentColor },
+                            pressed && styles.pressed,
+                            (busy || purchaseBusy) && styles.disabled,
+                          ]}
+                        >
+                          <Ionicons name="card-outline" size={18} color={isPopular || isVip ? "#08080A" : accentColor} />
+                          <Text style={[styles.pkgBuyText, { color: isPopular || isVip ? "#08080A" : accentColor }]}>
+                            {purchaseBusy ? "Opening Checkout…" : `Buy for $${pkg.amount_usd.toFixed(2)}`}
+                          </Text>
+                        </Pressable>
+                      </LinearGradient>
+                    </View>
+                  );
+                })
+              )}
 
               <View style={styles.stripeLockRow}>
                 <Ionicons name="lock-closed-outline" size={13} color="#6B7280" />
@@ -1773,6 +1795,10 @@ const styles = StyleSheet.create({
   spinButton: { minHeight: 64, marginTop: 18, borderRadius: 999, backgroundColor: "#8B0000", borderWidth: 1, borderColor: "#D4AF37", alignItems: "center", justifyContent: "center" },
   spinButtonText: { color: "#FFFFFF", fontSize: 22, fontWeight: "900", letterSpacing: 4 },
   storeNote: { color: "#A1A1AA", lineHeight: 22, marginBottom: 16 },
+  storeEmpty: { marginTop: 24, borderRadius: 20, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.2)", padding: 18, alignItems: "center", gap: 10 },
+  storeEmptyText: { color: "#A1A1AA", fontSize: 13, fontWeight: "700" },
+  storeReloadButton: { minHeight: 42, borderRadius: 999, paddingHorizontal: 18, backgroundColor: "#FFD700", alignItems: "center", justifyContent: "center" },
+  storeReloadText: { color: "#08080A", fontWeight: "900" },
   packageCard: { minHeight: 96, borderRadius: 20, backgroundColor: "#141419", borderWidth: 1, borderColor: "rgba(212,175,55,0.2)", padding: 16, marginBottom: 12, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   packageLabel: { color: "#D4AF37", fontSize: 11, fontWeight: "900", letterSpacing: 2 },
   packageName: { color: "#FFFFFF", fontSize: 18, fontWeight: "900", marginTop: 4 },
