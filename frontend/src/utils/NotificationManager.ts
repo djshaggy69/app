@@ -1,23 +1,46 @@
-import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
+import Constants from "expo-constants";
 
-// Show notifications as banners even when app is foregrounded
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
+let _notifications: any | null = null;
+let _handlerSet = false;
+
+function getNotifications() {
+  if (Platform.OS === "web") return null;
+  if (Constants.appOwnership === "expo") return null; // Expo Go does not support expo-notifications
+  if (_notifications) return _notifications;
+  try {
+    _notifications = require("expo-notifications");
+    return _notifications;
+  } catch {
+    return null;
+  }
+}
+
+function ensureHandler() {
+  const Notifications = getNotifications();
+  if (!Notifications || _handlerSet) return;
+  try {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: false,
+      }),
+    });
+    _handlerSet = true;
+  } catch {}
+}
 
 let _permissionsRequested = false;
 
 export async function requestNotificationPermissions(): Promise<boolean> {
-  if (Platform.OS === "web") return false;
+  const Notifications = getNotifications();
+  if (!Notifications) return false;
   if (_permissionsRequested) return false;
   _permissionsRequested = true;
   try {
+    ensureHandler();
     // Android 13+ requires an explicit channel
     if (Platform.OS === "android") {
       await Notifications.setNotificationChannelAsync("casino-purchases", {
@@ -41,8 +64,10 @@ export async function sendPurchaseNotification(
   packageName: string,
   goldCoins: number
 ): Promise<void> {
-  if (Platform.OS === "web") return;
+  const Notifications = getNotifications();
+  if (!Notifications) return;
   try {
+    ensureHandler();
     await Notifications.scheduleNotificationAsync({
       content: {
         title: "🎰 Purchase Confirmed!",
