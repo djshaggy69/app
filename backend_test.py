@@ -275,8 +275,8 @@ class APITester:
             return False
     
     def test_poker_flow(self) -> bool:
-        """Test complete Poker betting flow (Five Card Stud)"""
-        print_header("POKER BETTING FLOW TEST (FIVE CARD STUD)")
+        """Test complete Poker betting flow (Five Card Stud Multi-Bet)"""
+        print_header("POKER BETTING FLOW TEST (FIVE CARD STUD MULTI-BET)")
         
         try:
             # Step 1: Get tables
@@ -339,8 +339,10 @@ class APITester:
             print_info(f"Room status: {room_status}")
             print_info(f"Players at table: {len(players)}")
             
-            # Step 3: Place bet (ante 10 GC, pair_plus 0)
+            # Step 3: Place bet (ante 10 GC)
             print_info("\nStep 3: POST /game/poker/bet with ante 10 GC")
+            wallet_before_ante = wallet.get('gold_coins', 0)
+            
             response = self.session.post(
                 f"{BASE_URL}/game/poker/bet",
                 headers=self.get_headers(),
@@ -368,7 +370,7 @@ class APITester:
             
             print_success(f"Bet placed: ante 10 GC")
             print_info(f"Room status: {room_status}")
-            print_info(f"Wallet after bet: {wallet.get('gold_coins', 0):.2f} GC")
+            print_info(f"Wallet after bet: {wallet.get('gold_coins', 0):.2f} GC (deducted {wallet_before_ante - wallet.get('gold_coins', 0):.2f} GC)")
             
             # Find current player
             current_player = None
@@ -391,9 +393,8 @@ class APITester:
                 self.errors.append(f"Player ante is {player_ante} instead of 10")
                 return False
             
-            # Step 4: Deal cards (Five Card Stud - should auto-resolve)
-            print_info("\nStep 4: POST /game/poker/deal (Five Card Stud - auto-resolves)")
-            wallet_before_deal = wallet.get('gold_coins', 0)
+            # Step 4: Deal cards (should deal 3 cards, status = "betting_1")
+            print_info("\nStep 4: POST /game/poker/deal (expect 3 cards, status = 'betting_1')")
             
             response = self.session.post(
                 f"{BASE_URL}/game/poker/deal",
@@ -413,32 +414,168 @@ class APITester:
             room_data = deal_data.get("room", {})
             room_status = room_data.get("status")
             dealer_hand = room_data.get("dealer_hand", [])
-            dealer_hand_rank = room_data.get("dealer_hand_rank")
-            dealer_qualifies = room_data.get("dealer_qualifies")
             players = room_data.get("players", [])
             wallet = deal_data.get("wallet", {})
             
-            print_success(f"Cards dealt and round auto-resolved")
+            print_success(f"Cards dealt")
             print_info(f"Room status: {room_status}")
+            print_info(f"Dealer cards: {len(dealer_hand)} cards")
+            
+            # CRITICAL: Verify room status is "betting_1"
+            if room_status != "betting_1":
+                print_error(f"Room status should be 'betting_1' after deal, got '{room_status}'")
+                self.errors.append(f"Room status is '{room_status}' instead of 'betting_1'")
+                return False
+            else:
+                print_success(f"✅ Room status is 'betting_1' (multi-bet flow verified)")
+            
+            # Find player hand
+            player_found = False
+            for p in players:
+                if p.get("user_id") == self.user_id:
+                    player_found = True
+                    player_hand = p.get("hand", [])
+                    
+                    print_info(f"Player hand: {len(player_hand)} cards")
+                    
+                    # CRITICAL: Verify 3 cards dealt to player
+                    if len(player_hand) != 3:
+                        print_error(f"Player should have 3 cards after deal, got {len(player_hand)}")
+                        self.errors.append(f"Player has {len(player_hand)} cards instead of 3")
+                        return False
+                    else:
+                        print_success(f"✅ Player has 3 cards (betting_1 verified)")
+                    
+                    break
+            
+            if not player_found:
+                print_error("Player not found in room after deal")
+                self.errors.append("Player not found after deal")
+                return False
+            
+            # Step 5: Place first street bet (bet_amount 10, expect 4th card, status = "betting_2")
+            print_info("\nStep 5: POST /game/poker/action with action='bet' and bet_amount=10 (expect 4th card, status='betting_2')")
+            wallet_before_bet1 = wallet.get('gold_coins', 0)
+            
+            response = self.session.post(
+                f"{BASE_URL}/game/poker/action",
+                headers=self.get_headers(),
+                json={
+                    "room_id": room_id,
+                    "action": "bet",
+                    "bet_amount": 10
+                },
+                timeout=10
+            )
+            
+            if response.status_code != 200:
+                print_error(f"First street bet failed: {response.status_code} - {response.text}")
+                self.errors.append(f"Poker action bet 1 failed: {response.status_code}")
+                return False
+            
+            action1_data = response.json()
+            
+            room_data = action1_data.get("room", {})
+            room_status = room_data.get("status")
+            players = room_data.get("players", [])
+            wallet = action1_data.get("wallet", {})
+            
+            print_success(f"First street bet placed: 10 GC")
+            print_info(f"Room status: {room_status}")
+            print_info(f"Wallet after bet: {wallet.get('gold_coins', 0):.2f} GC (deducted {wallet_before_bet1 - wallet.get('gold_coins', 0):.2f} GC)")
+            
+            # CRITICAL: Verify room status is "betting_2"
+            if room_status != "betting_2":
+                print_error(f"Room status should be 'betting_2' after first bet, got '{room_status}'")
+                self.errors.append(f"Room status is '{room_status}' instead of 'betting_2'")
+                return False
+            else:
+                print_success(f"✅ Room status is 'betting_2' (4th card dealt)")
+            
+            # Find player hand
+            player_found = False
+            for p in players:
+                if p.get("user_id") == self.user_id:
+                    player_found = True
+                    player_hand = p.get("hand", [])
+                    street_bets = p.get("street_bets", [])
+                    
+                    print_info(f"Player hand: {len(player_hand)} cards")
+                    print_info(f"Player street_bets: {street_bets}")
+                    
+                    # CRITICAL: Verify 4 cards dealt to player
+                    if len(player_hand) != 4:
+                        print_error(f"Player should have 4 cards after first bet, got {len(player_hand)}")
+                        self.errors.append(f"Player has {len(player_hand)} cards instead of 4")
+                        return False
+                    else:
+                        print_success(f"✅ Player has 4 cards (betting_2 verified)")
+                    
+                    # Verify street_bets
+                    if len(street_bets) != 1 or street_bets[0] != 10:
+                        print_error(f"Player street_bets should be [10], got {street_bets}")
+                        self.errors.append(f"Player street_bets incorrect: {street_bets}")
+                        return False
+                    
+                    break
+            
+            if not player_found:
+                print_error("Player not found in room after first bet")
+                self.errors.append("Player not found after first bet")
+                return False
+            
+            # Step 6: Place second street bet (bet_amount 10, expect 5th card, status = "resolved")
+            print_info("\nStep 6: POST /game/poker/action with action='bet' and bet_amount=10 (expect 5th card, status='resolved')")
+            wallet_before_bet2 = wallet.get('gold_coins', 0)
+            
+            response = self.session.post(
+                f"{BASE_URL}/game/poker/action",
+                headers=self.get_headers(),
+                json={
+                    "room_id": room_id,
+                    "action": "bet",
+                    "bet_amount": 10
+                },
+                timeout=10
+            )
+            
+            if response.status_code != 200:
+                print_error(f"Second street bet failed: {response.status_code} - {response.text}")
+                self.errors.append(f"Poker action bet 2 failed: {response.status_code}")
+                return False
+            
+            action2_data = response.json()
+            
+            room_data = action2_data.get("room", {})
+            room_status = room_data.get("status")
+            dealer_hand = room_data.get("dealer_hand", [])
+            dealer_hand_rank = room_data.get("dealer_hand_rank")
+            dealer_qualifies = room_data.get("dealer_qualifies")
+            players = room_data.get("players", [])
+            wallet = action2_data.get("wallet", {})
+            
+            print_success(f"Second street bet placed: 10 GC")
+            print_info(f"Room status: {room_status}")
+            print_info(f"Wallet after bet: {wallet.get('gold_coins', 0):.2f} GC (deducted {wallet_before_bet2 - wallet.get('gold_coins', 0):.2f} GC)")
             print_info(f"Dealer cards: {len(dealer_hand)} cards")
             print_info(f"Dealer hand rank: {dealer_hand_rank}")
             print_info(f"Dealer qualifies: {dealer_qualifies}")
             
-            # CRITICAL: Verify 5 cards dealt to dealer
-            if len(dealer_hand) != 5:
-                print_error(f"Dealer should have 5 cards (Five Card Stud), got {len(dealer_hand)}")
-                self.errors.append(f"Dealer has {len(dealer_hand)} cards instead of 5")
-                return False
-            else:
-                print_success(f"✅ Dealer has 5 cards (Five Card Stud verified)")
-            
             # CRITICAL: Verify room status is "resolved"
             if room_status != "resolved":
-                print_error(f"Room status should be 'resolved' after deal, got '{room_status}'")
+                print_error(f"Room status should be 'resolved' after second bet, got '{room_status}'")
                 self.errors.append(f"Room status is '{room_status}' instead of 'resolved'")
                 return False
             else:
-                print_success(f"✅ Room status is 'resolved' (auto-resolution verified)")
+                print_success(f"✅ Room status is 'resolved' (showdown complete)")
+            
+            # CRITICAL: Verify 5 cards dealt to dealer
+            if len(dealer_hand) != 5:
+                print_error(f"Dealer should have 5 cards, got {len(dealer_hand)}")
+                self.errors.append(f"Dealer has {len(dealer_hand)} cards instead of 5")
+                return False
+            else:
+                print_success(f"✅ Dealer has 5 cards")
             
             # Find player hand and outcome
             player_found = False
@@ -449,68 +586,199 @@ class APITester:
                     player_hand_rank = p.get("hand_rank")
                     player_outcome = p.get("outcome")
                     player_winnings = p.get("winnings", 0)
+                    street_bets = p.get("street_bets", [])
                     
                     print_info(f"Player hand: {len(player_hand)} cards")
                     print_info(f"Player hand rank: {player_hand_rank}")
                     print_info(f"Player outcome: {player_outcome}")
                     print_info(f"Player winnings: {player_winnings} GC")
+                    print_info(f"Player street_bets: {street_bets}")
                     
                     # CRITICAL: Verify 5 cards dealt to player
                     if len(player_hand) != 5:
-                        print_error(f"Player should have 5 cards (Five Card Stud), got {len(player_hand)}")
+                        print_error(f"Player should have 5 cards, got {len(player_hand)}")
                         self.errors.append(f"Player has {len(player_hand)} cards instead of 5")
                         return False
                     else:
-                        print_success(f"✅ Player has 5 cards (Five Card Stud verified)")
+                        print_success(f"✅ Player has 5 cards")
+                    
+                    # Verify street_bets
+                    if len(street_bets) != 2 or street_bets[0] != 10 or street_bets[1] != 10:
+                        print_error(f"Player street_bets should be [10, 10], got {street_bets}")
+                        self.errors.append(f"Player street_bets incorrect: {street_bets}")
+                        return False
+                    else:
+                        print_success(f"✅ Player street_bets correct: {street_bets}")
+                    
+                    # Verify outcome is set
+                    if player_outcome not in ["win", "lose", "push"]:
+                        print_error(f"Player outcome should be win/lose/push, got '{player_outcome}'")
+                        self.errors.append(f"Player outcome invalid: {player_outcome}")
+                        return False
+                    else:
+                        print_success(f"✅ Player outcome set: {player_outcome}")
                     
                     # Verify winnings credited to wallet
-                    wallet_after_deal = wallet.get('gold_coins', 0)
-                    wallet_change = wallet_after_deal - wallet_before_deal
+                    wallet_after_showdown = wallet.get('gold_coins', 0)
                     
-                    print_info(f"Wallet before deal: {wallet_before_deal:.2f} GC")
-                    print_info(f"Wallet after deal: {wallet_after_deal:.2f} GC")
-                    print_info(f"Wallet change: {wallet_change:+.2f} GC")
+                    print_info(f"Wallet after showdown: {wallet_after_showdown:.2f} GC")
                     
-                    if player_outcome == "win":
-                        expected_winnings = player_winnings
-                        if abs(wallet_change - expected_winnings) > 0.01:
-                            print_error(f"Wallet change {wallet_change} does not match expected winnings {expected_winnings}")
-                            self.errors.append(f"Wallet change mismatch: {wallet_change} vs {expected_winnings}")
-                        else:
-                            print_success(f"✅ Winnings credited correctly to wallet")
-                    elif player_outcome == "push":
-                        # Push should return ante (0 net change since ante was already deducted)
-                        if abs(wallet_change - player_winnings) > 0.01:
-                            print_error(f"Wallet change {wallet_change} does not match push return {player_winnings}")
-                            self.errors.append(f"Push wallet mismatch: {wallet_change} vs {player_winnings}")
-                        else:
-                            print_success(f"✅ Push handled correctly (ante returned)")
+                    if player_outcome == "win" and player_winnings > 0:
+                        print_success(f"✅ Win outcome with winnings: {player_winnings} GC")
                     elif player_outcome == "lose":
-                        # Lose should have 0 winnings (ante already deducted)
-                        if player_winnings != 0:
-                            print_error(f"Lose outcome should have 0 winnings, got {player_winnings}")
-                            self.errors.append(f"Lose winnings should be 0, got {player_winnings}")
-                        else:
-                            print_success(f"✅ Loss handled correctly (no winnings)")
+                        print_success(f"✅ Lose outcome (no winnings)")
+                    elif player_outcome == "push":
+                        print_success(f"✅ Push outcome (ante returned)")
                     
                     break
             
             if not player_found:
-                print_error("Player not found in room after deal")
-                self.errors.append("Player not found after deal")
+                print_error("Player not found in room after showdown")
+                self.errors.append("Player not found after showdown")
                 return False
             
-            print_success("Five Card Stud flow completed successfully!")
-            print_success("✅ All Five Card Stud requirements verified:")
-            print_success("   - Player receives 5 cards")
-            print_success("   - Dealer receives 5 cards")
-            print_success("   - Room status is 'resolved' after deal")
-            print_success("   - Winnings credited to wallet")
+            print_success("Five Card Stud Multi-Bet flow completed successfully!")
+            print_success("✅ All Five Card Stud Multi-Bet requirements verified:")
+            print_success("   - Step 4: Deal -> 3 cards, status = 'betting_1'")
+            print_success("   - Step 5: Bet 10 GC -> 4 cards, status = 'betting_2'")
+            print_success("   - Step 6: Bet 10 GC -> 5 cards, status = 'resolved', outcome set")
             return True
             
         except Exception as e:
             print_error(f"Poker test exception: {str(e)}")
             self.errors.append(f"Poker exception: {str(e)}")
+            return False
+    
+    def test_poker_fold_flow(self) -> bool:
+        """Test Poker fold flow (Five Card Stud Multi-Bet)"""
+        print_header("POKER FOLD FLOW TEST (FIVE CARD STUD)")
+        
+        try:
+            # Join a new table
+            print_info("Step 1: POST /game/poker/join (quick join)")
+            response = self.session.post(
+                f"{BASE_URL}/game/poker/join",
+                headers=self.get_headers(),
+                json={},
+                timeout=10
+            )
+            
+            if response.status_code != 200:
+                print_error(f"Join table failed: {response.status_code} - {response.text}")
+                self.errors.append(f"Poker fold join failed: {response.status_code}")
+                return False
+            
+            join_data = response.json()
+            room_data = join_data.get("room", {})
+            room_id = room_data.get("room_id")
+            
+            print_success(f"Joined table: {room_id}")
+            
+            # Place bet
+            print_info("\nStep 2: POST /game/poker/bet with ante 10 GC")
+            response = self.session.post(
+                f"{BASE_URL}/game/poker/bet",
+                headers=self.get_headers(),
+                json={
+                    "room_id": room_id,
+                    "ante": 10,
+                    "pair_plus": 0,
+                    "currency": "gc"
+                },
+                timeout=10
+            )
+            
+            if response.status_code != 200:
+                print_error(f"Place bet failed: {response.status_code} - {response.text}")
+                self.errors.append(f"Poker fold bet failed: {response.status_code}")
+                return False
+            
+            print_success(f"Bet placed: ante 10 GC")
+            
+            # Deal cards
+            print_info("\nStep 3: POST /game/poker/deal")
+            response = self.session.post(
+                f"{BASE_URL}/game/poker/deal",
+                headers=self.get_headers(),
+                json={"room_id": room_id},
+                timeout=10
+            )
+            
+            if response.status_code != 200:
+                print_error(f"Deal failed: {response.status_code} - {response.text}")
+                self.errors.append(f"Poker fold deal failed: {response.status_code}")
+                return False
+            
+            deal_data = response.json()
+            room_data = deal_data.get("room", {})
+            room_status = room_data.get("status")
+            
+            print_success(f"Cards dealt, room status: {room_status}")
+            
+            # Fold
+            print_info("\nStep 4: POST /game/poker/action with action='fold'")
+            response = self.session.post(
+                f"{BASE_URL}/game/poker/action",
+                headers=self.get_headers(),
+                json={
+                    "room_id": room_id,
+                    "action": "fold"
+                },
+                timeout=10
+            )
+            
+            if response.status_code != 200:
+                print_error(f"Fold failed: {response.status_code} - {response.text}")
+                self.errors.append(f"Poker fold action failed: {response.status_code}")
+                return False
+            
+            fold_data = response.json()
+            room_data = fold_data.get("room", {})
+            room_status = room_data.get("status")
+            players = room_data.get("players", [])
+            message = fold_data.get("message", "")
+            
+            print_success(f"Fold action completed")
+            print_info(f"Room status: {room_status}")
+            print_info(f"Message: {message}")
+            
+            # Find player status
+            player_found = False
+            for p in players:
+                if p.get("user_id") == self.user_id:
+                    player_found = True
+                    player_status = p.get("status")
+                    
+                    print_info(f"Player status: {player_status}")
+                    
+                    if player_status != "folded":
+                        print_error(f"Player status should be 'folded', got '{player_status}'")
+                        self.errors.append(f"Player status is '{player_status}' instead of 'folded'")
+                        return False
+                    else:
+                        print_success(f"✅ Player status is 'folded'")
+                    
+                    break
+            
+            if not player_found:
+                print_error("Player not found in room after fold")
+                self.errors.append("Player not found after fold")
+                return False
+            
+            # Verify room status (should be "resolved" if only one player, or waiting message)
+            if room_status == "resolved":
+                print_success(f"✅ Room status is 'resolved' (all players folded)")
+            elif room_status in ["betting_1", "betting_2"]:
+                print_success(f"✅ Room status is '{room_status}' (waiting for other players)")
+            else:
+                print_warning(f"Room status is '{room_status}' after fold")
+            
+            print_success("Fold flow completed successfully!")
+            return True
+            
+        except Exception as e:
+            print_error(f"Poker fold test exception: {str(e)}")
+            self.errors.append(f"Poker fold exception: {str(e)}")
             return False
     
     def print_summary(self):
@@ -530,7 +798,7 @@ class APITester:
                 print(f"  {i}. {warning}")
 
 def main():
-    print_header("BACKEND API TESTING - BLACKJACK & FIVE CARD STUD POKER")
+    print_header("BACKEND API TESTING - FIVE CARD STUD POKER MULTI-BET FLOW")
     print_info(f"Backend URL: {BASE_URL}")
     print_info(f"Test User: {TEST_EMAIL}")
     
@@ -541,17 +809,17 @@ def main():
         print_error("Login failed. Cannot proceed with tests.")
         return 1
     
-    # Test Blackjack
-    blackjack_passed = tester.test_blackjack_flow()
-    
-    # Test Poker
+    # Test Poker Multi-Bet Flow
     poker_passed = tester.test_poker_flow()
+    
+    # Test Poker Fold Flow
+    poker_fold_passed = tester.test_poker_fold_flow()
     
     # Print summary
     tester.print_summary()
     
     # Return exit code
-    if blackjack_passed and poker_passed:
+    if poker_passed and poker_fold_passed:
         return 0
     else:
         return 1

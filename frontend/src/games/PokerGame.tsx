@@ -109,6 +109,7 @@ export default function PokerGame({
   const setWalletState = (w: Wallet) => { setWalletStateInner(w); setWalletProp?.(w); };
   const [currency, setCurrency] = useState<"gc" | "sc">("gc");
   const [anteInput, setAnteInput] = useState("100");
+  const [streetBetInput, setStreetBetInput] = useState("100");
   const [message, setMessage] = useState("Choose a table to start playing!");
   const [busy, setBusy] = useState(false);
   const [celebration, setCelebration] = useState<Celebration>(null);
@@ -164,6 +165,7 @@ export default function PokerGame({
         body: JSON.stringify({ room_id: room.room_id, ante, pair_plus: 0, currency }),
       });
       setRoom(d.room); setWalletState(d.wallet); setMessage(d.message || "Ante placed!");
+      if (ante > 0) setStreetBetInput(String(ante));
     } catch (e) { setMessage(e instanceof Error ? e.message : "Bet failed"); }
     setBusy(false);
   };
@@ -195,26 +197,32 @@ export default function PokerGame({
     setBusy(false);
   };
 
-  const doAction = async (action: "play" | "fold") => {
+  const placeStreetBet = async (action: "bet" | "fold") => {
     if (!room || busy) return;
     setBusy(true);
     try {
-      const d = await apiFetch("/game/poker/action", { method: "POST", body: JSON.stringify({ room_id: room.room_id, action }) });
+      const betAmount = action === "bet" ? parseFloat(streetBetInput) || 0 : 0;
+      const d = await apiFetch("/game/poker/action", {
+        method: "POST",
+        body: JSON.stringify({ room_id: room.room_id, action, bet_amount: betAmount }),
+      });
       setRoom(d.room); setWalletState(d.wallet);
       if (d.room.status === "resolved") {
-        const me = d.room.players?.find((p: any) => p.winnings > 0);
+        const me = d.room.players?.find((p: any) => p.user_id === (userId || walletState.user_id));
         if (me && me.winnings > 0) {
           SoundManager.playWin();
-          setCelebration({ title: `+${me.winnings.toFixed(0)} ${currency.toUpperCase()}`, subtitle: me.outcome?.replace("_"," ").toUpperCase() || "WIN", type: "win" });
+          setCelebration({ title: `+${me.winnings.toFixed(0)} ${currency.toUpperCase()}`, subtitle: me.hand_rank || "WIN", type: "win" });
           setTimeout(() => setCelebration(null), 3500);
         } else {
           SoundManager.playLose();
         }
-        setMessage(d.room.dealer_hand_rank ? `Dealer: ${d.room.dealer_hand_rank} ${d.room.dealer_qualifies ? "✓" : "(No qualify)"}` : "Round complete!");
+        setMessage("Showdown complete.");
       } else {
-        setMessage(d.message || `${action} recorded`);
+        setMessage(d.message || "Bet recorded");
       }
-    } catch (e) { setMessage(e instanceof Error ? e.message : "Action failed"); }
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : "Action failed");
+    }
     setBusy(false);
   };
 
@@ -231,7 +239,14 @@ export default function PokerGame({
   const myPlayer = room?.players?.find((p: any) => p.user_id === playerId);
   const isResolved = room?.status === "resolved";
   const isWaiting = room?.status === "waiting";
+  const isBetting1 = room?.status === "betting_1";
+  const isBetting2 = room?.status === "betting_2";
   const myStatus = myPlayer?.status;
+  const myStreetBets = myPlayer?.street_bets?.length || 0;
+  const canBetRound1 = isBetting1 && myStreetBets < 1 && myStatus !== "folded";
+  const canBetRound2 = isBetting2 && myStreetBets < 2 && myStatus !== "folded";
+  const waitingOnOthers =
+    (isBetting1 && myStreetBets >= 1) || (isBetting2 && myStreetBets >= 2);
 
   // ─── LOBBY ───────────────────────────────────────────────────────────────────
   if (!room) {
@@ -320,6 +335,7 @@ export default function PokerGame({
                 )}
                 <Text style={styles.playerBetInfo}>
                   {player.ante > 0 ? `Ante: ${player.ante}` : ""}
+                  {player.street_bets?.length ? `  Bets: ${player.street_bets.join(" + ")}` : ""}
                 </Text>
               </View>
             );
@@ -359,6 +375,29 @@ export default function PokerGame({
               <MaterialCommunityIcons name="cards" size={22} color="#08080A" />
               <Text style={[styles.primaryBtnText, {color:"#08080A"}]}>{busy ? "Dealing…" : "Deal Cards"}</Text>
             </Pressable>
+          )}
+
+          {(canBetRound1 || canBetRound2) && (
+            <>
+              <View style={styles.betInputsRow}>
+                <View style={styles.betInputGroup}>
+                  <Text style={styles.betInputLabel}>{canBetRound1 ? "BET ROUND 1" : "BET ROUND 2"}</Text>
+                  <TextInput value={streetBetInput} onChangeText={setStreetBetInput} keyboardType="decimal-pad" style={styles.betInput} />
+                </View>
+              </View>
+              <View style={styles.playFoldRow}>
+                <Pressable testID="poker-bet-btn" onPress={() => placeStreetBet("bet")} disabled={busy} style={[styles.actionBtn, {backgroundColor:"#10B981"}]}>
+                  <Text style={styles.actionBtnText}>{busy ? "Betting…" : "BET"}</Text>
+                </Pressable>
+                <Pressable testID="poker-fold-btn" onPress={() => placeStreetBet("fold")} disabled={busy} style={[styles.actionBtn, {backgroundColor:"#EF4444"}]}>
+                  <Text style={styles.actionBtnText}>FOLD</Text>
+                </Pressable>
+              </View>
+            </>
+          )}
+
+          {waitingOnOthers && (
+            <View style={styles.msgPlate}><Text style={styles.msgText}>Waiting for other players…</Text></View>
           )}
 
 

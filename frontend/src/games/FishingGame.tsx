@@ -229,7 +229,7 @@ function FishTarget({
   onPress: () => void;
 }) {
   const active = hitState?.fishId === fish.fish_id;
-  const driftX = useRef(new Animated.Value(0)).current;
+  const swimTrack = useRef(new Animated.Value(0)).current;
   const swimY = useRef(new Animated.Value(0)).current;
   const swimRotate = useRef(new Animated.Value(0)).current;
   const hitScale = useRef(new Animated.Value(1)).current;
@@ -245,24 +245,22 @@ function FishTarget({
     : null;
   const spriteSource = variantSprite ? { uri: variantSprite } : spriteKey ? { uri: FISH_SPRITES[spriteKey] } : null;
 
-  // Continuous swimming animation (back-and-forth across the lane)
+  // Continuous swimming animation (full back-and-forth across the lane)
   useEffect(() => {
     const speed = Math.max(0.45, Math.min(1.45, fish.speed || 0.95));
     const dir = fish.direction < 0 ? -1 : 1;
     const screenWidth = width || 360;
-    const travelMax = Math.min(screenWidth * 0.45, 220);
-    const anchorX = (fish.x / 100) * screenWidth;
-    const leftSpace = Math.max(20, anchorX - spriteSize * 0.6);
-    const rightSpace = Math.max(20, screenWidth - anchorX - spriteSize * 0.6);
-    const travelLeft = Math.min(travelMax, leftSpace);
-    const travelRight = Math.min(travelMax, rightSpace);
-    const dur = Math.round(8200 / speed);
+    const minX = Math.max(18, spriteSize * 0.6);
+    const maxX = Math.max(minX + 24, screenWidth - spriteSize * 0.6);
+    const start = Math.min(Math.max((fish.x / 100) * screenWidth, minX), maxX);
+    const travel = Math.max(120, maxX - minX);
+    const dur = Math.round((travel / speed) * 40);
 
-    driftX.setValue(0);
+    swimTrack.setValue(start);
     const xLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(driftX, { toValue: dir, duration: dur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
-        Animated.timing(driftX, { toValue: -dir, duration: dur, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(swimTrack, { toValue: dir > 0 ? maxX : minX, duration: dur, easing: Easing.inOut(Easing.linear), useNativeDriver: true }),
+        Animated.timing(swimTrack, { toValue: dir > 0 ? minX : maxX, duration: dur, easing: Easing.inOut(Easing.linear), useNativeDriver: true }),
       ])
     );
     const yLoop = Animated.loop(
@@ -300,49 +298,40 @@ function FishTarget({
   const touchSize = spriteSize + 28;
   const halfTouchSize = touchSize / 2;
   const rotate = swimRotate.interpolate({ inputRange: [0, 1], outputRange: ["-2deg", "2deg"] });
-  const screenWidth = width || 360;
-  const travelMax = Math.min(screenWidth * 0.45, 220);
-  const anchorX = (fish.x / 100) * screenWidth;
-  const leftSpace = Math.max(20, anchorX - spriteSize * 0.6);
-  const rightSpace = Math.max(20, screenWidth - anchorX - spriteSize * 0.6);
-  const travelLeft = Math.min(travelMax, leftSpace);
-  const travelRight = Math.min(travelMax, rightSpace);
-  const driftTranslate = driftX.interpolate({
-    inputRange: [-1, 1],
-    outputRange: [-travelLeft, travelRight],
-  });
 
   return (
-    <Pressable
-      testID={`fish-${fish.fish_id}`}
-      disabled={busy}
-      onPress={onPress}
+    <Animated.View
       style={{
         position: "absolute",
-        left: `${fish.x}%`,
+        left: 0,
         top: `${fish.y}%`,
         width: touchSize,
         height: touchSize,
-        transform: [{ translateX: -halfTouchSize }],
+        transform: [{ translateX: swimTrack }, { translateX: -halfTouchSize }],
         alignItems: "center",
         justifyContent: "center",
       }}
     >
-      <Animated.View
-        style={{
-          width: spriteSize,
-          height: spriteSize,
-          alignItems: "center",
-          justifyContent: "center",
-          transform: [
-            { translateX: driftTranslate },
-            { translateY: swimY },
-            { rotate },
-            { scale: hitScale },
-            { scaleX: fish.direction < 0 ? -1 : 1 },
-          ],
-        }}
+      <Pressable
+        testID={`fish-${fish.fish_id}`}
+        disabled={busy}
+        onPress={onPress}
+        style={{ width: touchSize, height: touchSize, alignItems: "center", justifyContent: "center" }}
       >
+        <Animated.View
+          style={{
+            width: spriteSize,
+            height: spriteSize,
+            alignItems: "center",
+            justifyContent: "center",
+            transform: [
+              { translateY: swimY },
+              { rotate },
+              { scale: hitScale },
+              { scaleX: fish.direction < 0 ? -1 : 1 },
+            ],
+          }}
+        >
         <View style={[styles.fishGlow, { backgroundColor: baseColor }]} />
         <View style={styles.fishShadow} />
         {spriteSource ? (
@@ -364,8 +353,9 @@ function FishTarget({
         <View style={styles.fishLabelPill}>
           <Text style={styles.fishLabelText}>{fishLabel}</Text>
         </View>
-      </Animated.View>
-    </Pressable>
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
   );
 }
 

@@ -236,6 +236,9 @@ backend:
         - working: true
           agent: "testing"
           comment: "✅ PASSED - Five Card Stud Update: Cards dealt correctly. Player received 5 cards, dealer received 5 cards. Room status changed to 'resolved' (auto-resolution). Dealer hand rank calculated (e.g., 'One Pair'). Player hand rank calculated (e.g., 'One Pair'). Player outcome determined (win/lose/push). Winnings credited to wallet correctly (e.g., +20 GC for win with 10 GC ante = 2x payout). Returns {room: {...}, wallet: {...}} format. CRITICAL: Five Card Stud auto-resolves after deal - no action endpoint needed."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Five Card Stud Multi-Bet Flow: Deal now deals 3 cards to player, room status = 'betting_1'. Dealer hand is empty at this stage. Player receives exactly 3 cards. Returns {room: {...}, wallet: {...}} format with message 'Three cards dealt. Place your first bet or fold.' This is the NEW multi-round betting implementation. Tested via backend_test.py."
 
   - task: "Poker Action - POST /api/game/poker/action"
     implemented: true
@@ -254,6 +257,9 @@ backend:
         - working: "NA"
           agent: "testing"
           comment: "Five Card Stud Update: This endpoint is now DISABLED for Five Card Stud. The endpoint returns 400 error with message 'Five Card Stud resolves automatically after deal'. This is expected behavior - Five Card Stud does not have a play/fold action phase. The game auto-resolves immediately after dealing 5 cards to player and dealer."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Five Card Stud Multi-Bet Flow: Action endpoint now supports multi-round betting. BETTING_1: POST with action='bet' and bet_amount=10 deducts 10 GC from wallet, deals 4th card to player, changes room status to 'betting_2'. Player street_bets array tracks bets: [10]. BETTING_2: POST with action='bet' and bet_amount=10 deducts another 10 GC, deals 5th card to player AND 5 cards to dealer, changes room status to 'resolved', calculates hand ranks, determines outcome (win/lose/push), credits winnings to wallet. Player street_bets: [10, 10]. FOLD PATH: POST with action='fold' in betting_1 sets player status to 'folded', room status to 'resolved' if all players folded. All requirements verified via backend_test.py."
 
   - task: "Blackjack Tables API - GET /api/game/blackjack/tables"
     implemented: true
@@ -1298,3 +1304,5 @@ Fish Tap Results:
 - Fishing animations are working as designed - the subtle 1.06x hit scale is smooth and not jumpy
 - Roulette winner display is clear and prominent with golden highlighting
 - For full spin animation verification, manual testing or video recording would be needed to capture the ball orbit sequence
+    - agent: "testing"
+      message: "✅ FIVE CARD STUD MULTI-BET FLOW - ALL TESTS PASSED! Tested complete Five Card Stud multi-round betting flow via backend_test.py. FLOW VERIFIED (6 steps): (1) GET /game/poker/tables returns 3 tables named 'Five Card Stud 1', 'Five Card Stud 2', 'Five Card Stud 3' ✅, (2) POST /game/poker/join quick-join to waiting table ✅, (3) POST /game/poker/bet with ante 10 GC deducts wallet ✅, (4) POST /game/poker/deal deals 3 cards to player, room status = 'betting_1' ✅, (5) POST /game/poker/action with action='bet' and bet_amount=10 deducts 10 GC, deals 4th card to player, room status = 'betting_2' ✅, (6) POST /game/poker/action with action='bet' and bet_amount=10 deducts 10 GC, deals 5th card to player AND 5 cards to dealer, room status = 'resolved', outcome set (win/lose/push), winnings credited to wallet ✅. FOLD PATH VERIFIED: POST /game/poker/action with action='fold' in betting_1 sets player status to 'folded', room status to 'resolved' ✅. CRITICAL VERIFICATIONS: Player receives exactly 3 cards after deal (betting_1) ✅, Player receives exactly 4 cards after first bet (betting_2) ✅, Player receives exactly 5 cards after second bet (resolved) ✅, Dealer receives exactly 5 cards at showdown ✅, Player street_bets array tracks bets correctly [10, 10] ✅, Outcome determined correctly (win/lose/push) ✅, Winnings credited to wallet (e.g., +60 GC for win with 10 ante + 10 + 10 street bets = 30 total bet, 2x payout) ✅. Backend URL tested: https://stripe-gaming-hub.preview.emergentagent.com/api. Test credentials: test.player.1777681350@example.com / Password123!. No errors found. This is the NEW multi-round betting implementation replacing the previous auto-resolve behavior."
