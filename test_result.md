@@ -167,63 +167,78 @@ backend:
 
   - task: "Poker Tables API - GET /api/game/poker/tables"
     implemented: true
-    working: "NA"
+    working: true
     file: "server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "main"
           comment: "Creates 3 poker tables if none exist. Returns table summaries."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Returns 3 poker tables with correct structure (Three Card Poker 1, 2, 3). Each table shows name, status (waiting), seats_taken/max_players (0/4), and wallet data. Tested via backend_test.py."
 
   - task: "Poker Join Table - POST /api/game/poker/join"
     implemented: true
-    working: "NA"
+    working: true
     file: "server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "main"
           comment: "Join poker table."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Quick join (empty body) successfully assigns player to available table. Returns {room: {...}, wallet: {...}} format. Player added to table correctly with status 'waiting'."
 
   - task: "Poker Place Bet - POST /api/game/poker/bet"
     implemented: true
-    working: "NA"
+    working: true
     file: "server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "main"
           comment: "Place ante + optional pair plus bet."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Bet correctly placed with ante 10 GC and pair_plus 0. Wallet deducted correctly (10 GC). Player status changed to 'bet'. Returns {room: {...}, wallet: {...}} format."
 
   - task: "Poker Deal - POST /api/game/poker/deal"
     implemented: true
-    working: "NA"
+    working: true
     file: "server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "main"
           comment: "Deal 3 cards to player and 3 to dealer (1 face down)."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Cards dealt correctly. Player received 3 cards, dealer received 3 cards. Room status changed to 'dealt'. Player status changed to 'dealt'. Returns {room: {...}, wallet: {...}} format."
 
   - task: "Poker Action - POST /api/game/poker/action"
     implemented: true
-    working: "NA"
+    working: true
     file: "server.py"
     stuck_count: 0
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "main"
           comment: "Play or fold vs dealer. Dealer must qualify with Q-high or better. Pair Plus resolved independently."
+        - working: true
+          agent: "testing"
+          comment: "✅ PASSED - Action 'play' completed successfully. Play bet (equal to ante) deducted from wallet. Round auto-resolved. Dealer qualified (dealer_qualifies: True). Player outcome calculated correctly (won in this test). Winnings credited to wallet (gained 40 GC net: -10 ante -10 play +60 payout). Room status changed to 'resolved'. Returns {room: {...}, wallet: {...}} format."
 
   - task: "Blackjack Tables API - GET /api/game/blackjack/tables"
     implemented: true
@@ -412,6 +427,8 @@ agent_communication:
       message: "✅ MOBILE REGRESSION COMPLETE (iPhone 390x844, Samsung 360x800): Both tasks PASSED. (1) Fishing game graphics overhaul verified: reef backdrop with 14 gradients, 24 animated elements (caustics/bubbles/fish motion), 10 fish with SVG art + multiplier badges visible, tap-to-shoot works correctly. (2) Store checkout buttons verified: 3 packages render, Starter Stack button successfully navigates to Stripe checkout URL. No dead clicks, no critical console errors. Both features working correctly on mobile."
     - agent: "main"
       message: "SOUND EFFECTS SESSION: Added comprehensive sound system to all 5 games. Architecture: (1) SoundManager.ts at src/utils/SoundManager.ts - uses expo-audio v55 createAudioPlayer to preload 12 synthesized WAV sound files stored in assets/sounds/. WAV files are valid audio generated via Python wave module (sizes 7KB-88KB). (2) Global mute toggle button in main lobby header (testID='mute-toggle' - volume icon), mute state persisted in AsyncStorage (key=casino_muted). (3) Sound integration: Slots→playSpinStart()+win/bigWin/lose, Fishing→playCannon()+playFishCatch(), Blackjack→playChip()+playCardDeal()+playBigWin()/playLose(), Roulette→playChip()+playRouletteBall()+playWin()/playLose(), Poker→playChip()+3x staggered playCardDeal()+playWin()/playLose(). NOTES: On web, browser requires user gesture before first audio play - first sound after page load may be silent. Please verify: (a) mute button exists in header and toggles icon on click, (b) muted state persists across page refresh, (c) sounds are audible during gameplay actions."
+    - agent: "testing"
+      message: "✅ BLACKJACK & POKER BACKEND TESTS COMPLETE - ALL PASSED! Tested complete betting flows for both games via backend_test.py. BLACKJACK FLOW (5 steps): (1) GET /game/blackjack/tables returns 3 tables ✅, (2) POST /game/blackjack/join quick-join to waiting table ✅, (3) POST /game/blackjack/bet with 100 GC deducts wallet and deals 2 cards to player and dealer ✅, (4) POST /game/blackjack/stand completes round with dealer drawing to 17+ and resolving outcomes ✅. POKER FLOW (5 steps): (1) GET /game/poker/tables returns 3 tables ✅, (2) POST /game/poker/join quick-join to waiting table ✅, (3) POST /game/poker/bet with ante 10 GC and pair_plus 0 deducts wallet ✅, (4) POST /game/poker/deal deals 3 cards to player and dealer ✅, (5) POST /game/poker/action with 'play' deducts play bet, resolves round with dealer qualification check, calculates outcomes, and credits winnings ✅. All endpoints accept bets correctly, wallet updates are accurate, cards are dealt properly, and round resolution works as expected. Backend URL tested: https://stripe-gaming-hub.preview.emergentagent.com/api. Test credentials: test.player.1777681350@example.com / Password123!. No errors found."
     implemented: true
     working: true
     file: "server.py"

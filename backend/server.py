@@ -1617,6 +1617,27 @@ def bj_table_summary(room: dict) -> dict:
         "max_bet": room.get("max_bet", 10000),
     }
 
+
+async def reset_bj_room_if_inactive(room: dict, players: list[dict]) -> dict:
+    if players:
+        return room
+    room["status"] = "waiting"
+    room["dealer_hand"] = []
+    room["dealer_value"] = 0
+    room["current_player_seat"] = -1
+    await db.blackjack_rooms.update_one(
+        {"room_id": room["room_id"]},
+        {"$set": {
+            "players": [],
+            "status": "waiting",
+            "dealer_hand": [],
+            "dealer_value": 0,
+            "current_player_seat": -1,
+            "updated_at": now_iso(),
+        }}
+    )
+    return room
+
 def visible_dealer_hand(room: dict) -> list[dict]:
     """Return dealer hand with hidden cards marked."""
     dh = room.get("dealer_hand", [])
@@ -1782,7 +1803,17 @@ async def resolve_bj_round(room: dict):
 async def blackjack_tables(user: UserResponse = Depends(current_user)):
     rooms = await ensure_blackjack_tables()
     wallet = await get_wallet(user.user_id)
-    tables = [bj_table_summary(r) for r in rooms]
+    tables = []
+    for r in rooms:
+        active_players = cleanup_bj_players(r.get("players", []))
+        if len(active_players) != len(r.get("players", [])):
+            await db.blackjack_rooms.update_one(
+                {"room_id": r["room_id"]},
+                {"$set": {"players": active_players, "updated_at": now_iso()}}
+            )
+            r["players"] = active_players
+        r = await reset_bj_room_if_inactive(r, active_players)
+        tables.append(bj_table_summary(r))
     return {"tables": tables, "wallet": wallet.model_dump()}
 
 @api_router.post("/game/blackjack/join")
@@ -1805,6 +1836,7 @@ async def join_blackjack(input_data: BlackjackJoinRequest | None = Body(default=
             raise HTTPException(status_code=400, detail="All tables are full")
 
     players = cleanup_bj_players(room.get("players", []))
+    room = await reset_bj_room_if_inactive(room, players)
 
     # Check if already seated
     existing = next((p for p in players if p["user_id"] == user.user_id), None)
@@ -1855,13 +1887,14 @@ async def get_blackjack_room(room_id: str, user: UserResponse = Depends(current_
     if not room:
         raise HTTPException(status_code=404, detail="Table not found")
     # Update last_seen
-    players = room.get("players", [])
+    players = cleanup_bj_players(room.get("players", []))
     for p in players:
         if p["user_id"] == user.user_id:
             p["last_seen"] = now_iso()
+    room = await reset_bj_room_if_inactive(room, players)
     await db.blackjack_rooms.update_one(
         {"room_id": room_id},
-        {"$set": {"players": players}}
+        {"$set": {"players": players, "status": room.get("status", "waiting"), "dealer_hand": room.get("dealer_hand", []), "dealer_value": room.get("dealer_value", 0), "current_player_seat": room.get("current_player_seat", -1), "updated_at": now_iso()}}
     )
     room["players"] = players
     return await bj_room_response(room, user)
@@ -2494,22 +2527,86 @@ async def ensure_poker_tables():
              "max_players": 4, "updated_at": now_iso()} for i in range(1, 4)
         ])
 
+
+def cleanup_poker_players(players: list[dict]) -> list[dict]:
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=10)
+    active = []
+    for p in players:
+        last_seen_raw = p.get("last_seen")
+        if not last_seen_raw:
+            continue
+        try:
+            last_seen = datetime.fromisoformat(last_seen_raw.replace("Z", "+00:00"))
+        except Exception:
+            continue
+        if last_seen > cutoff:
+            active.append(p)
+    return active
+
+
+async def reset_poker_room_if_inactive(room: dict, players: list[dict]) -> dict:
+    if players:
+        return room
+    room.update({
+        "status": "waiting",
+        "players": [],
+        "dealer_hand": [],
+        "dealer_hand_rank": None,
+        "dealer_qualifies": None,
+        "updated_at": now_iso(),
+    })
+    await db.poker_rooms.update_one(
+        {"room_id": room["room_id"]},
+        {"$set": {
+            "status": "waiting",
+            "players": [],
+            "dealer_hand": [],
+            "dealer_hand_rank": None,
+            "dealer_qualifies": None,
+            "updated_at": now_iso(),
+        }}
+    )
+    return room
+
 @api_router.get("/game/poker/tables")
 async def poker_tables(user: UserResponse = Depends(current_user)):
     await ensure_poker_tables()
     wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
-    tables = await db.poker_rooms.find({}, {"_id": 0}).to_list(20)
-    return {"tables": [{"room_id": t["room_id"], "name": t["name"], "status": t["status"],
-                        "player_count": len(t.get("players", [])), "max_players": t.get("max_players", 4),
-                        "dealer_hand_rank": t.get("dealer_hand_rank")} for t in tables], "wallet": wallet}
+    rooms = await db.poker_rooms.find({}, {"_id": 0}).to_list(20)
+    tables = []
+    for t in rooms:
+        active_players = cleanup_poker_players(t.get("players", []))
+        if len(active_players) != len(t.get("players", [])):
+            await db.poker_rooms.update_one(
+                {"room_id": t["room_id"]},
+                {"$set": {"players": active_players, "updated_at": now_iso()}}
+            )
+            t["players"] = active_players
+        t = await reset_poker_room_if_inactive(t, active_players)
+        tables.append({
+            "room_id": t["room_id"],
+            "name": t["name"],
+            "status": t["status"],
+            "player_count": len(t.get("players", [])),
+            "max_players": t.get("max_players", 4),
+            "dealer_hand_rank": t.get("dealer_hand_rank"),
+        })
+    return {"tables": tables, "wallet": wallet}
 
 @api_router.post("/game/poker/join")
 async def poker_join(input_data: PokerJoinRequest | None = Body(default=None), user: UserResponse = Depends(current_user)):
     await ensure_poker_tables()
     wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
     rid = (input_data.room_id if input_data else None)
+    rooms = await db.poker_rooms.find({}, {"_id": 0}).to_list(20)
     room = await db.poker_rooms.find_one({"room_id": rid}, {"_id": 0}) if rid else None
     if not room:
+        for candidate in rooms:
+            active_players = cleanup_poker_players(candidate.get("players", []))
+            if len(active_players) != len(candidate.get("players", [])):
+                await db.poker_rooms.update_one({"room_id": candidate["room_id"]}, {"$set": {"players": active_players, "updated_at": now_iso()}})
+                candidate["players"] = active_players
+            candidate = await reset_poker_room_if_inactive(candidate, active_players)
         room = await db.poker_rooms.find_one(
             {"status": "waiting", "$expr": {"$lt": [{"$size": "$players"}, "$max_players"]}}, {"_id": 0})
     if not room:
@@ -2518,15 +2615,22 @@ async def poker_join(input_data: PokerJoinRequest | None = Body(default=None), u
             await db.poker_rooms.update_one({"room_id": room["room_id"]},
                 {"$set": {"status": "waiting", "players": [], "dealer_hand": [], "dealer_hand_rank": None, "dealer_qualifies": None}})
             room.update({"status": "waiting", "players": [], "dealer_hand": [], "dealer_hand_rank": None})
-    if not room: raise HTTPException(status_code=404, detail="No available tables")
-    players = room.get("players", [])
+    if not room:
+        raise HTTPException(status_code=404, detail="No available tables")
+    players = cleanup_poker_players(room.get("players", []))
+    room = await reset_poker_room_if_inactive(room, players)
     if user.user_id not in [p["user_id"] for p in players]:
         if len(players) >= room.get("max_players", 4): raise HTTPException(status_code=400, detail="Table is full")
         players.append({"user_id": user.user_id, "name": user.name, "ante": 0.0, "pair_plus": 0.0,
                         "play_bet": 0.0, "currency": "gc", "hand": [], "status": "waiting",
-                        "hand_rank": None, "outcome": None, "winnings": 0.0, "pair_plus_result": None})
-        await db.poker_rooms.update_one({"room_id": room["room_id"]}, {"$set": {"players": players, "updated_at": now_iso()}})
-        room["players"] = players
+                        "hand_rank": None, "outcome": None, "winnings": 0.0, "pair_plus_result": None,
+                        "last_seen": now_iso()})
+    else:
+        for p in players:
+            if p["user_id"] == user.user_id:
+                p["last_seen"] = now_iso()
+    await db.poker_rooms.update_one({"room_id": room["room_id"]}, {"$set": {"players": players, "updated_at": now_iso()}})
+    room["players"] = players
     return {"room": room, "wallet": wallet}
 
 @api_router.post("/game/poker/bet")
@@ -2549,7 +2653,7 @@ async def poker_bet(input_data: PokerBetRequest, user: UserResponse = Depends(cu
     if not player:
         player = {"user_id": user.user_id, "name": user.name, "ante": 0.0, "pair_plus": 0.0, "play_bet": 0.0, "currency": "gc", "hand": [], "status": "waiting", "hand_rank": None, "outcome": None, "winnings": 0.0, "pair_plus_result": None}
         players.append(player)
-    player.update({"ante": input_data.ante, "pair_plus": input_data.pair_plus, "currency": input_data.currency, "status": "bet", "hand": [], "outcome": None, "winnings": 0.0, "pair_plus_result": None, "play_bet": 0.0})
+    player.update({"ante": input_data.ante, "pair_plus": input_data.pair_plus, "currency": input_data.currency, "status": "bet", "hand": [], "outcome": None, "winnings": 0.0, "pair_plus_result": None, "play_bet": 0.0, "last_seen": now_iso()})
     await db.poker_rooms.update_one({"room_id": room["room_id"]}, {"$set": {"players": players, "updated_at": now_iso()}})
     room["players"] = players
     wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
@@ -2569,6 +2673,7 @@ async def poker_deal(input_data: PokerRoomRequest, user: UserResponse = Depends(
     for p in bet_players:
         p["hand"] = deck[idx:idx+3]; idx += 3
         p["status"] = "dealt"
+        p["last_seen"] = now_iso()
     dealer_hand = deck[idx:idx+3]
     await db.poker_rooms.update_one({"room_id": room["room_id"]},
         {"$set": {"status": "dealt", "players": players, "dealer_hand": dealer_hand, "dealer_hand_rank": None, "dealer_qualifies": None, "updated_at": now_iso()}})
@@ -2596,6 +2701,7 @@ async def poker_action(input_data: PokerActionRequest, user: UserResponse = Depe
         await record_transaction(user.user_id, "poker_play_bet", player["currency"], -play_amt, res[wallet_field], "3CP play bet")
         player["play_bet"] = play_amt
     player["status"] = input_data.action  # "play" or "fold"
+    player["last_seen"] = now_iso()
     # Check if all dealt players have acted
     all_acted = all(p.get("status") in ["play", "fold"] for p in players if p.get("status") in ["dealt", "play", "fold"])
     if all_acted and any(p.get("status") in ["play", "fold"] for p in players):
@@ -2614,6 +2720,16 @@ async def poker_action(input_data: PokerActionRequest, user: UserResponse = Depe
 async def get_poker_room(room_id: str, user: UserResponse = Depends(current_user)):
     room = await db.poker_rooms.find_one({"room_id": room_id}, {"_id": 0})
     if not room: raise HTTPException(status_code=404, detail="Room not found")
+    players = cleanup_poker_players(room.get("players", []))
+    for p in players:
+        if p["user_id"] == user.user_id:
+            p["last_seen"] = now_iso()
+    room = await reset_poker_room_if_inactive(room, players)
+    await db.poker_rooms.update_one(
+        {"room_id": room_id},
+        {"$set": {"players": players, "status": room.get("status", "waiting"), "dealer_hand": room.get("dealer_hand", []), "dealer_hand_rank": room.get("dealer_hand_rank"), "dealer_qualifies": room.get("dealer_qualifies"), "updated_at": now_iso()}}
+    )
+    room["players"] = players
     wallet = await db.wallets.find_one({"user_id": user.user_id}, {"_id": 0})
     return {"room": room, "wallet": wallet}
 
@@ -2623,7 +2739,8 @@ async def poker_new_round(input_data: PokerRoomRequest, user: UserResponse = Dep
     if not room: raise HTTPException(status_code=404, detail="Room not found")
     players = [{"user_id": p["user_id"], "name": p["name"], "ante": 0.0, "pair_plus": 0.0, "play_bet": 0.0,
                 "currency": p.get("currency","gc"), "hand": [], "status": "waiting", "hand_rank": None,
-                "outcome": None, "winnings": 0.0, "pair_plus_result": None}
+                "outcome": None, "winnings": 0.0, "pair_plus_result": None,
+                "last_seen": now_iso() if p.get("user_id") == user.user_id else p.get("last_seen", now_iso())}
                for p in room.get("players", [])]
     await db.poker_rooms.update_one({"room_id": room["room_id"]},
         {"$set": {"status": "waiting", "players": players, "dealer_hand": [], "dealer_hand_rank": None, "dealer_qualifies": None, "updated_at": now_iso()}})
