@@ -23,7 +23,7 @@ Build a mobile-first social casino app. Features: dual-currency (Gold Coins GC +
 - **Database**: MongoDB (`test_database`)
 - **Auth**: Custom JWT (email/password) + Emergent-managed Google OAuth
 - **Payments**: Stripe test mode
-- **App URL**: https://sweeps-social.preview.emergentagent.com
+- **App URL**: https://stripe-gaming-hub.preview.emergentagent.com
 
 ## Key File Structure
 ```
@@ -40,7 +40,7 @@ Build a mobile-first social casino app. Features: dual-currency (Gold Coins GC +
 
 ## Games Implemented
 1. **Gold Mine Royale** — 5x3 slots with free spins, auto-spin, turbo mode
-2. **Fishing Royale Live** — multiplayer 4-seat arena, layered reef backdrop with caustics/bubbles, upgraded fish/turtle/shark/crab art, smooth swim motion, cannon projectiles
+2. **Fishing Royale Live** — multiplayer 4-seat arena, layered reef backdrop with caustics/bubbles, upgraded reef/shark/crab art + fish variants, smooth swim motion, cannon projectiles
 3. **Live Blackjack** — multiplayer tables, hit/stand/double, dealer AI
 4. **Live Roulette** — American wheel (0+00), shared table, all inside+outside bet types, SVG wheel animation
 5. **Three Card Poker** — Pair Plus side bet, play/fold vs dealer, dealer qualification rule
@@ -54,3 +54,8 @@ Build a mobile-first social casino app. Features: dual-currency (Gold Coins GC +
 - Roulette: GET /api/game/roulette/tables, POST /api/game/roulette/join, /bet, /spin, /new-round
 - Poker: GET /api/game/poker/tables, POST /api/game/poker/join, /bet, /deal, /action, /new-round
 - Admin: GET /api/admin/redemptions, PUT /api/admin/eligibility/config
+
+## Recent Updates
+- Fishing Royale: injected custom reef/shark/crab sprites + fish variants, reef overlay kept under gradient
+- Crab Boss: higher spawn frequency + armor (requires two hits)
+- Payments: Stripe return now restores session token + cached user/wallet to prevent login loop
