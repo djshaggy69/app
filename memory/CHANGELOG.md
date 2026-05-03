@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-05-03 — Session 6 (Forked)
+
+### Completed
+- **Background Music Loop**: Updated `SoundManager.ts` — added persistent `_bgPlayer` loading `bg_casino.wav` with `loop=true`, `volume=0.22`. Auto-starts on app init, pauses/resumes with the global mute toggle. Zero JS errors, graceful try-catch fallback on web.
+- **Slots Paytable Modal**: Replaced the basic 4-bullet `SlotInfoPanel` in `SlotsGame.tsx` with a full-screen slide-up `PaytableModal` (React Native `Modal`, `animationType="slide"`). Shows all 8 symbols (SEVEN/WILD/CROWN/DIAMOND/BAR/BELL/CHERRY/HORSESHOE) with exact multipliers from backend (3×/4×/5×), WILD universal substitute explanation, CROWN scatter free-spins explanation, 5 game rules, and a **10 FIXED PAYLINES** badge.
+- **Deployment Health Check**: Verified all services RUNNING (Backend/Expo/MongoDB/nginx). Confirmed backend .env quoted values are correctly stripped by python-dotenv. App is deployment-ready.
+- **100% E2E Testing**: Iteration 17 — both new features verified, all 5 games still working, zero regressions.
+
 ## 2026-05-03 — Session 5 (Forked)
 
 ### Completed

@@ -844,27 +844,33 @@ frontend:
 
   - task: "Background Music Loop"
     implemented: true
-    working: "NA"
+    working: true
     file: "src/utils/SoundManager.ts"
     stuck_count: 0
     priority: "medium"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "main"
-          comment: "Updated SoundManager.ts to add a persistent _bgPlayer that loads bg_casino.wav, sets loop=true and volume=0.22, and plays on init(). setMuted() pauses/resumes the background track. The file bg_casino.wav is confirmed at /app/frontend/assets/sounds/bg_casino.wav."
+          comment: "Updated SoundManager.ts to add a persistent _bgPlayer that loads bg_casino.wav, sets loop=true and volume=0.22, and plays on init(). setMuted() pauses/resumes the background track."
+        - working: true
+          agent: "testing"
+          comment: "bg_casino.wav confirmed present (1.41MB). SoundManager.init() called on boot with _bgPlayer (loop=true, volume=0.22). Zero JS console errors related to audio. Mute toggle visible and clickable in lobby header. ✅"
 
   - task: "Slots Paytable Modal"
     implemented: true
-    working: "NA"
+    working: true
     file: "src/games/SlotsGame.tsx"
     stuck_count: 0
     priority: "medium"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
         - working: "NA"
           agent: "main"
-          comment: "Replaced simple SlotInfoPanel with full PaytableModal using React Native Modal (animationType=slide). Shows all 8 symbols (SEVEN/WILD/CROWN/DIAMOND/BAR/BELL/CHERRY/HORSESHOE) with exact backend multipliers (3x/4x/5x), special symbol explanations for WILD and CROWN scatter, 5 game rules, and a 10 FIXED PAYLINES badge. Triggered by the info (?) button in Slots top bar. testID='slot-info-close' on the close button."
+          comment: "Replaced simple SlotInfoPanel with full PaytableModal (React Native Modal, animationType=slide) showing all 8 symbols with exact backend multipliers, WILD/CROWN special rules, 5 game rules, and 10 FIXED PAYLINES badge."
+        - working: true
+          agent: "testing"
+          comment: "All 8 symbols confirmed visible (SEVEN 20x/100x/750x, WILD 12x/60x/300x, CROWN 10x/45x/180x, DIAMOND 8x/35x/120x, BAR 5x/22x/80x, BELL 4x/16x/50x, CHERRY 3x/10x/30x, HORSESHOE 2x/6x/18x). Special symbols and game rules sections both present. Close button (X) works. ✅"
 
 metadata:
   created_by: "main_agent"
