@@ -308,7 +308,12 @@ export default function Index() {
       credentials: "include",
     });
     const text = await res.text();
-    const data = text ? JSON.parse(text) : {};
+    let data: any = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      data = { detail: text || "Request failed" };
+    }
     if (!res.ok) throw new Error(readableApiError(data));
     return data;
   };
