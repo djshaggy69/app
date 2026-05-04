@@ -49,6 +49,8 @@ COIN_PACKAGES = [
     {"id": "starter", "name": "Starter Stack", "gold_coins": 25000, "bonus_sweeps_coins": 5.0, "amount_usd": 4.99, "price_label": "Entry"},
     {"id": "gold", "name": "Gold Reserve", "gold_coins": 150000, "bonus_sweeps_coins": 15.0, "amount_usd": 14.99, "price_label": "Popular"},
     {"id": "royal", "name": "Royal Vault", "gold_coins": 500000, "bonus_sweeps_coins": 51.0, "amount_usd": 49.99, "price_label": "VIP"},
+    {"id": "centurion", "name": "Centurion Chest", "gold_coins": 1200000, "bonus_sweeps_coins": 105.0, "amount_usd": 99.99, "price_label": "Elite"},
+    {"id": "dynasty", "name": "Dynasty Throne", "gold_coins": 2800000, "bonus_sweeps_coins": 220.0, "amount_usd": 199.99, "price_label": "Legend"},
 ]
 PACKAGE_BY_ID = {package["id"]: package for package in COIN_PACKAGES}
 
