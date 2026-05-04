@@ -246,7 +246,7 @@ class MeResponse(BaseModel):
 
 class CheckoutRequest(BaseModel):
     package_id: str
-    origin_url: str = Field(min_length=8)
+    origin_url: str | None = None
 
 
 class CheckoutResponse(BaseModel):
@@ -938,7 +938,10 @@ async def create_checkout_session(input_data: CheckoutRequest, request: Request,
     package = PACKAGE_BY_ID.get(input_data.package_id)
     if not package:
         raise HTTPException(status_code=400, detail="Invalid package")
-    origin = validate_origin(input_data.origin_url)
+    try:
+        origin = validate_origin(input_data.origin_url or "")
+    except HTTPException:
+        origin = public_base_url(request)
     success_url = f"{origin}?checkout=success&session_id={{CHECKOUT_SESSION_ID}}"
     cancel_url = f"{origin}?checkout=cancel"
     metadata = {
