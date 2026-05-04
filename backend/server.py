@@ -1,4 +1,5 @@
 from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, Body
+from fastapi.responses import HTMLResponse
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -31,12 +32,89 @@ db = client[os.environ['DB_NAME']]
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
+
+def simple_page(title: str, content: str) -> str:
+    return f"""
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <title>{title}</title>
+      <style>
+        body {{ font-family: Arial, sans-serif; background: #0b0b12; color: #f5f5f7; margin: 0; padding: 0; }}
+        .container {{ max-width: 820px; margin: 0 auto; padding: 40px 24px; }}
+        h1 {{ color: #ffd700; margin-bottom: 12px; }}
+        p, li {{ line-height: 1.6; color: #d4d4d8; }}
+        a {{ color: #9ae6ff; }}
+        .card {{ background: #151523; border: 1px solid #2f2f44; border-radius: 16px; padding: 24px; }}
+      </style>
+    </head>
+    <body>
+      <div class="container">
+        <div class="card">
+          <h1>{title}</h1>
+          {content}
+        </div>
+      </div>
+    </body>
+    </html>
+    """
+
+
+@app.get("/support", response_class=HTMLResponse)
+async def support_page():
+    content = f"""
+    <p>Need help with purchases, gameplay, or account access? We're here to help.</p>
+    <p>Email support: <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a></p>
+    <p>Please include your account email and the issue details for faster assistance.</p>
+    """
+    return HTMLResponse(simple_page("Support", content))
+
+
+@app.get("/privacy", response_class=HTMLResponse)
+async def privacy_page():
+    content = """
+    <p>We respect your privacy. We only collect information required to provide gameplay, wallet, and purchase features.</p>
+    <ul>
+      <li>Account data (email, authentication tokens)</li>
+      <li>Wallet and transaction history</li>
+      <li>Gameplay analytics to improve fairness and performance</li>
+    </ul>
+    <p>We do not sell your personal data. For questions, contact support.</p>
+    """
+    return HTMLResponse(simple_page("Privacy Policy", content))
+
+
+@app.get("/terms", response_class=HTMLResponse)
+async def terms_page():
+    content = """
+    <p>By using this application, you agree to follow all applicable laws and the game rules displayed in-app.</p>
+    <ul>
+      <li>All virtual currencies have no cash value unless explicitly eligible for redemption.</li>
+      <li>Players must meet eligibility requirements for sweeps redemption.</li>
+      <li>We reserve the right to suspend accounts for abuse or fraud.</li>
+    </ul>
+    <p>For support inquiries, please contact us via the Support page.</p>
+    """
+    return HTMLResponse(simple_page("Terms of Service", content))
+
+
+@app.get("/about", response_class=HTMLResponse)
+async def about_page():
+    content = """
+    <p>Flat-Mountain Casino is a social casino experience featuring multiple games, daily bonuses, and dual-currency play.</p>
+    <p>Questions? Visit our Support page or email us directly.</p>
+    """
+    return HTMLResponse(simple_page("About", content))
+
 JWT_SECRET = os.environ.get("JWT_SECRET")
 if not JWT_SECRET:
     raise RuntimeError("JWT_SECRET must be configured")
 JWT_ALGORITHM = "HS256"
 SESSION_DAYS = 7
 FIRST_ADMIN_EMAIL = os.environ.get("FIRST_ADMIN_EMAIL", "flatmountaincasino@gmail.com").lower()
+SUPPORT_EMAIL = os.environ.get("SUPPORT_EMAIL", FIRST_ADMIN_EMAIL).lower()
 STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY")
 STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET")
 MIN_REDEMPTION_SC = 10.0
