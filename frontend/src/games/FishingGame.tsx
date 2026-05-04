@@ -903,7 +903,7 @@ export default function FullScreenFishingGame({
               <Text style={styles.levelButtonText}>−</Text>
             </Pressable>
             <View style={styles.cannonCenter}>
-              <Ionicons name="radio-button-on" size={42} color="#FFD700" />
+              <Text style={styles.betLabel}>BET ({currency.toUpperCase()})</Text>
               <TextInput
                 testID="fishing-bet-input"
                 value={bet}
@@ -911,7 +911,6 @@ export default function FullScreenFishingGame({
                 keyboardType="decimal-pad"
                 style={styles.fishingBetInput}
               />
-              <Text style={styles.betLabel}>BET ({currency.toUpperCase()})</Text>
             </View>
             <Pressable
               testID="fishing-bet-plus"
@@ -1015,11 +1014,11 @@ const styles = StyleSheet.create({
   fishingControls: { paddingTop: 8 },
   fishingCurrencySwitch: { flexDirection: "row", borderRadius: 999, backgroundColor: "rgba(4,14,31,0.9)", borderWidth: 1, borderColor: "rgba(124,255,250,0.24)", padding: 4, marginBottom: 7 },
   fishingCurrencyButton: { flex: 1, height: 38, borderRadius: 999, alignItems: "center", justifyContent: "center" },
-  cannonDeck: { minHeight: 78, borderRadius: 22, backgroundColor: "rgba(4,14,31,0.95)", borderWidth: 1, borderColor: "rgba(124,255,250,0.32)", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8, gap: 4 },
-  fishingBalanceBox: { width: 70, alignItems: "center" },
-  cannonCenter: { width: 88, alignItems: "center", justifyContent: "center" },
-  fishingBetInput: { width: 96, height: 44, color: "#FFFFFF", fontSize: 20, fontWeight: "900", lineHeight: 24, textAlign: "center", textAlignVertical: "center", paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(2,10,22,0.6)", marginTop: 4 },
-  betLabel: { color: "#FFD700", fontSize: 10, fontWeight: "900", letterSpacing: 1.2, marginTop: 4 },
+  cannonDeck: { minHeight: 112, borderRadius: 22, backgroundColor: "rgba(4,14,31,0.95)", borderWidth: 1, borderColor: "rgba(124,255,250,0.32)", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10, paddingVertical: 8, gap: 6 },
+  fishingBalanceBox: { width: 74, alignItems: "center" },
+  cannonCenter: { width: 120, alignItems: "center", justifyContent: "center" },
+  fishingBetInput: { width: 110, height: 44, color: "#FFFFFF", fontSize: 20, fontWeight: "900", lineHeight: 24, textAlign: "center", textAlignVertical: "center", paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(2,10,22,0.6)" },
+  betLabel: { color: "#FFD700", fontSize: 10, fontWeight: "900", letterSpacing: 1.2, marginBottom: 6 },
   /* ─── Table Lobby ─── */
   fishingTablesList: { paddingTop: 12, paddingBottom: 24, gap: 12 },
   quickJoinFishing: { minHeight: 50, borderRadius: 999, backgroundColor: "#00E5FF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 10, borderWidth: 2, borderColor: "#FFFFFF" },
