@@ -11,6 +11,7 @@ import uuid
 from datetime import datetime, timezone, timedelta
 from collections import Counter
 import random
+import re
 import bcrypt
 import jwt
 import requests
@@ -925,7 +926,9 @@ async def get_stripe_session_status(session_id: str):
 
 def validate_origin(origin_url: str) -> str:
     cleaned = origin_url.rstrip("/")
-    if not (cleaned.startswith("https://") or cleaned.startswith("http://") or cleaned.startswith("exp://")):
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Invalid origin URL")
+    if not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", cleaned):
         raise HTTPException(status_code=400, detail="Invalid origin URL")
     return cleaned
 
