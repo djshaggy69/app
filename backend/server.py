@@ -45,6 +45,8 @@ US_STATES = [
 ]
 DEFAULT_RESTRICTED_STATES = ["CT", "ID", "MI", "MT", "NV", "WA"]
 
+HOUSE_EDGE_MULTIPLIER = 0.95
+
 COIN_PACKAGES = [
     {"id": "starter", "name": "Starter Stack", "gold_coins": 25000, "bonus_sweeps_coins": 5.0, "amount_usd": 4.99, "price_label": "Entry"},
     {"id": "gold", "name": "Gold Reserve", "gold_coins": 150000, "bonus_sweeps_coins": 15.0, "amount_usd": 14.99, "price_label": "Popular"},
@@ -56,7 +58,7 @@ COIN_PACKAGES = [
 PACKAGE_BY_ID = {package["id"]: package for package in COIN_PACKAGES}
 
 SLOT_SYMBOLS = ["SEVEN", "WILD", "CROWN", "DIAMOND", "BAR", "BELL", "CHERRY", "HORSESHOE"]
-SLOT_SYMBOL_WEIGHTS = [3, 4, 6, 8, 12, 16, 22, 29]
+SLOT_SYMBOL_WEIGHTS = [2, 3, 5, 7, 12, 16, 26, 40]
 SLOT_PAYLINES = [
     [1, 1, 1, 1, 1],
     [0, 0, 0, 0, 0],
@@ -81,11 +83,11 @@ SLOT_PAYOUTS = {
 }
 
 FISH_TYPES = [
-    {"type": "minnow", "name": "Gold Minnow", "multiplier": 1.6, "difficulty": 0.18, "color": "#FFD700", "size": 44},
-    {"type": "angler", "name": "Crystal Angler", "multiplier": 2.4, "difficulty": 0.30, "color": "#00E5FF", "size": 54},
-    {"type": "turtle", "name": "Vault Turtle", "multiplier": 3.6, "difficulty": 0.42, "color": "#35D07F", "size": 64},
-    {"type": "shark", "name": "Ruby Shark", "multiplier": 5.5, "difficulty": 0.58, "color": "#FF3B6B", "size": 74},
-    {"type": "whale", "name": "Reef Crab Boss", "multiplier": 10.0, "difficulty": 0.9, "color": "#9B5CFF", "size": 92, "armor": 2},
+    {"type": "minnow", "name": "Gold Minnow", "multiplier": 1.6, "difficulty": 0.22, "color": "#FFD700", "size": 44, "hits_range": (1, 2)},
+    {"type": "angler", "name": "Crystal Angler", "multiplier": 2.4, "difficulty": 0.34, "color": "#00E5FF", "size": 54, "hits_range": (2, 3)},
+    {"type": "turtle", "name": "Vault Turtle", "multiplier": 3.6, "difficulty": 0.48, "color": "#35D07F", "size": 64, "hits_range": (2, 4)},
+    {"type": "shark", "name": "Ruby Shark", "multiplier": 5.5, "difficulty": 0.62, "color": "#FF3B6B", "size": 74, "hits_range": (3, 5)},
+    {"type": "whale", "name": "Reef Crab Boss", "multiplier": 10.0, "difficulty": 0.92, "color": "#9B5CFF", "size": 92, "hits_range": (5, 8)},
 ]
 
 
@@ -407,6 +409,8 @@ def generate_fish(index: int | None = None) -> dict:
     fish_type = random.choices(FISH_TYPES, weights=[30, 24, 18, 14, 14], k=1)[0]
     lane = random.randint(0, 4) if index is None else index % 5
     direction = random.choice([-1, 1])
+    hits_range = fish_type.get("hits_range", (1, 2))
+    hits_required = random.randint(int(hits_range[0]), int(hits_range[1]))
     fish = {
         "fish_id": f"fish_{uuid.uuid4().hex[:10]}",
         "type": fish_type["type"],
@@ -415,14 +419,14 @@ def generate_fish(index: int | None = None) -> dict:
         "difficulty": fish_type["difficulty"],
         "color": fish_type["color"],
         "size": fish_type["size"],
+        "hits_required": hits_required,
+        "hits_remaining": hits_required,
         "x": round(random.uniform(8, 92), 2),
         "y": round(12 + lane * 15 + random.uniform(-2, 2), 2),
         "direction": direction,
         "speed": round(random.uniform(0.35, 1.25), 2),
         "spawned_at": now_iso(),
     }
-    if "armor" in fish_type:
-        fish["armor"] = fish_type["armor"]
     return fish
 
 
@@ -1297,35 +1301,34 @@ async def shoot_fish(input_data: FishingShootRequest, user: UserResponse = Depen
         raise HTTPException(status_code=400, detail="Insufficient balance")
     await record_transaction(user.user_id, "fishing_shot", input_data.currency, -bet, wallet_after_bet[currency_field], f"Shot at {target['name']}")
 
-    hit_chance = max(0.18, min(0.86, 0.78 - float(target.get("difficulty", 0.35)) + min(0.12, bet / max_bet * 0.12)))
+    hit_chance = max(0.12, min(0.72, 0.68 - float(target.get("difficulty", 0.35)) + min(0.08, bet / max_bet * 0.08)))
     hit = random.random() < hit_chance
-    boss_weakened = False
     win_amount = 0.0
     final_wallet = wallet_after_bet
-    if hit and target.get("type") == "whale":
-        armor = int(target.get("armor", 1))
-        if armor > 1:
-            boss_weakened = True
-            hit = False
-            updated_target = target.copy()
-            updated_target["armor"] = armor - 1
-            fish_list[target_index] = updated_target
+    kill_shot = False
     if hit:
-        win_amount = round(bet * float(target.get("multiplier", 1.5)), 2)
-        final_wallet = await db.wallets.find_one_and_update(
-            {"user_id": user.user_id},
-            {"$inc": {currency_field: win_amount}, "$set": {"updated_at": now_iso()}},
-            projection={"_id": 0},
-            return_document=ReturnDocument.AFTER,
-        )
-        await record_transaction(user.user_id, "fishing_catch", input_data.currency, win_amount, final_wallet[currency_field], f"Caught {target['name']}")
-        fish_list[target_index] = generate_fish(target_index)
+        hits_remaining = int(target.get("hits_remaining", 1)) - 1
+        if hits_remaining > 0:
+            updated_target = target.copy()
+            updated_target["hits_remaining"] = hits_remaining
+            fish_list[target_index] = updated_target
+        else:
+            kill_shot = True
+            win_amount = round(bet * float(target.get("multiplier", 1.5)), 2)
+            final_wallet = await db.wallets.find_one_and_update(
+                {"user_id": user.user_id},
+                {"$inc": {currency_field: win_amount}, "$set": {"updated_at": now_iso()}},
+                projection={"_id": 0},
+                return_document=ReturnDocument.AFTER,
+            )
+            await record_transaction(user.user_id, "fishing_catch", input_data.currency, win_amount, final_wallet[currency_field], f"Caught {target['name']}")
+            fish_list[target_index] = generate_fish(target_index)
 
     players = upsert_fishing_player(room.get("players", []), user, int(room.get("max_players", 4)))
     for player in players:
         if player.get("user_id") == user.user_id:
             player["shots"] = int(player.get("shots", 0)) + 1
-            player["hits"] = int(player.get("hits", 0)) + (1 if hit or boss_weakened else 0)
+            player["hits"] = int(player.get("hits", 0)) + (1 if hit else 0)
             player["score"] = round(float(player.get("score", 0)) + win_amount, 2)
             player["last_seen"] = now_iso()
 
@@ -1337,10 +1340,11 @@ async def shoot_fish(input_data: FishingShootRequest, user: UserResponse = Depen
     room.update({"fish": fish_list, "players": players, "jackpot_meter": jackpot_meter})
     room_payload = await fishing_room_response(room, user)
     unit = "SC" if input_data.currency == "sc" else "GC"
-    if boss_weakened:
-        message = "Crab Boss armor cracked! Hit again."
+    if hit and not kill_shot:
+        remaining = fish_list[target_index].get("hits_remaining", 1)
+        message = f"Hit {target['name']}! {remaining} hits left."
     else:
-        message = f"Caught {target['name']} for {win_amount:g} {unit}!" if hit else f"Missed {target['name']}. Reload and fire again."
+        message = f"Caught {target['name']} for {win_amount:g} {unit}!" if kill_shot else f"Missed {target['name']}. Reload and fire again."
     return FishingShootResponse(hit=hit, target=target, win_amount=win_amount, message=message, room=room_payload, wallet=WalletResponse(**final_wallet))
 
 
@@ -1394,7 +1398,7 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
             reels_columns[match_count][next_row] = random.choice([s for s in SLOT_SYMBOLS if s != target and s != "WILD"])
 
     # Bonus scatter tease/trigger: 3+ CROWN symbols anywhere awards free spins.
-    if not is_free_spin and random.random() < 0.12:
+    if not is_free_spin and random.random() < 0.08:
         scatter_positions = random.sample([(col, row) for col in range(5) for row in range(3)], random.choice([2, 3, 3, 4]))
         for col, row in scatter_positions:
             reels_columns[col][row] = "CROWN"
@@ -1427,10 +1431,10 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
     grid = [[reels_columns[col][row] for col in range(5)] for row in range(3)]
     reels = grid[1]
     base_win_amount = round(win_amount, 2)
-    win_amount = round(base_win_amount * bonus_multiplier, 2)
+    win_amount = round(base_win_amount * bonus_multiplier * HOUSE_EDGE_MULTIPLIER, 2)
     if bonus_multiplier > 1 and winning_lines:
         for line in winning_lines:
-            line["win_amount"] = round(float(line["win_amount"]) * bonus_multiplier, 2)
+            line["win_amount"] = round(float(line["win_amount"]) * bonus_multiplier * HOUSE_EDGE_MULTIPLIER, 2)
             line["bonus_multiplier"] = bonus_multiplier
     is_win = win_amount > 0
     is_jackpot = any(line["matches"] == 5 and line["symbol"] in ["SEVEN", "WILD"] for line in winning_lines)
@@ -1721,11 +1725,23 @@ async def resolve_bj_round(room: dict):
     dealer_hand = room.get("dealer_hand", [])
     players = room.get("players", [])
 
-    # Dealer draws to 17+
-    while hand_value(dealer_hand) < 17:
-        if len(deck) < 10:
-            deck = create_shoe()
-        dealer_hand.append(deck.pop())
+    # Dealer draws to 17+, hits on soft 17 to slightly favor the house
+    while True:
+        dealer_val = hand_value(dealer_hand)
+        soft = False
+        total = sum(card_numeric_value(c["rank"]) for c in dealer_hand)
+        aces = sum(1 for c in dealer_hand if c["rank"] == "A")
+        while total > 21 and aces > 0:
+            total -= 10
+            aces -= 1
+        if aces > 0 and total == 17:
+            soft = True
+        if dealer_val < 17 or (dealer_val == 17 and soft):
+            if len(deck) < 10:
+                deck = create_shoe()
+            dealer_hand.append(deck.pop())
+            continue
+        break
 
     dealer_val = hand_value(dealer_hand)
     dealer_bj = is_blackjack(dealer_hand)
@@ -2254,6 +2270,8 @@ def calc_roulette_return(bets: list, winner) -> float:
         if win:
             PAYOUTS = {"straight":36,"red":2,"black":2,"odd":2,"even":2,"low":2,"high":2,"dozen1":3,"dozen2":3,"dozen3":3,"col1":3,"col2":3,"col3":3}
             total += amt * PAYOUTS.get(btype, 2)
+    if total > 0:
+        total = round(total * HOUSE_EDGE_MULTIPLIER, 2)
     return total
 
 class RouletteBetRequest(BaseModel):
@@ -2503,7 +2521,7 @@ async def tcp_resolve_room(room: dict):
         player["hand_rank"] = player_eval[0]
         result = tcp_compare(player_eval, dealer_eval)
         if result > 0:
-            total_credit = total_bet * 2
+            total_credit = total_bet * 2 * HOUSE_EDGE_MULTIPLIER
             player["outcome"] = "win"
         elif result < 0:
             player["outcome"] = "lose"
