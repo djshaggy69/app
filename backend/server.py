@@ -45,7 +45,10 @@ US_STATES = [
 ]
 DEFAULT_RESTRICTED_STATES = ["CT", "ID", "MI", "MT", "NV", "WA"]
 
-HOUSE_EDGE_MULTIPLIER = 0.95
+SLOT_RTP_MULTIPLIER = 0.69
+ROULETTE_RTP_MULTIPLIER = 0.95
+POKER_RTP_MULTIPLIER = 0.90
+BLACKJACK_RTP_MULTIPLIER = 0.90
 
 COIN_PACKAGES = [
     {"id": "starter", "name": "Starter Stack", "gold_coins": 25000, "bonus_sweeps_coins": 5.0, "amount_usd": 4.99, "price_label": "Entry"},
@@ -1431,10 +1434,10 @@ async def spin_slots(input_data: SpinRequest, user: UserResponse = Depends(curre
     grid = [[reels_columns[col][row] for col in range(5)] for row in range(3)]
     reels = grid[1]
     base_win_amount = round(win_amount, 2)
-    win_amount = round(base_win_amount * bonus_multiplier * HOUSE_EDGE_MULTIPLIER, 2)
+    win_amount = round(base_win_amount * bonus_multiplier * SLOT_RTP_MULTIPLIER, 2)
     if bonus_multiplier > 1 and winning_lines:
         for line in winning_lines:
-            line["win_amount"] = round(float(line["win_amount"]) * bonus_multiplier * HOUSE_EDGE_MULTIPLIER, 2)
+            line["win_amount"] = round(float(line["win_amount"]) * bonus_multiplier * SLOT_RTP_MULTIPLIER, 2)
             line["bonus_multiplier"] = bonus_multiplier
     is_win = win_amount > 0
     is_jackpot = any(line["matches"] == 5 and line["symbol"] in ["SEVEN", "WILD"] for line in winning_lines)
@@ -1760,7 +1763,7 @@ async def resolve_bj_round(room: dict):
 
         if p_bj and not dealer_bj:
             # Blackjack pays 3:2
-            winnings = bet * 2.5
+            winnings = bet * 2.5 * BLACKJACK_RTP_MULTIPLIER
             p["status"] = "blackjack"
             p["winnings"] = winnings
         elif p_bj and dealer_bj:
@@ -1771,10 +1774,10 @@ async def resolve_bj_round(room: dict):
             p["winnings"] = 0
         elif dealer_val > 21:
             p["status"] = "won"
-            p["winnings"] = bet * 2
+            p["winnings"] = bet * 2 * BLACKJACK_RTP_MULTIPLIER
         elif p_val > dealer_val:
             p["status"] = "won"
-            p["winnings"] = bet * 2
+            p["winnings"] = bet * 2 * BLACKJACK_RTP_MULTIPLIER
         elif p_val == dealer_val:
             p["status"] = "push"
             p["winnings"] = bet
@@ -2271,7 +2274,7 @@ def calc_roulette_return(bets: list, winner) -> float:
             PAYOUTS = {"straight":36,"red":2,"black":2,"odd":2,"even":2,"low":2,"high":2,"dozen1":3,"dozen2":3,"dozen3":3,"col1":3,"col2":3,"col3":3}
             total += amt * PAYOUTS.get(btype, 2)
     if total > 0:
-        total = round(total * HOUSE_EDGE_MULTIPLIER, 2)
+        total = round(total * ROULETTE_RTP_MULTIPLIER, 2)
     return total
 
 class RouletteBetRequest(BaseModel):
@@ -2521,7 +2524,7 @@ async def tcp_resolve_room(room: dict):
         player["hand_rank"] = player_eval[0]
         result = tcp_compare(player_eval, dealer_eval)
         if result > 0:
-            total_credit = total_bet * 2 * HOUSE_EDGE_MULTIPLIER
+            total_credit = total_bet * 2 * POKER_RTP_MULTIPLIER
             player["outcome"] = "win"
         elif result < 0:
             player["outcome"] = "lose"
