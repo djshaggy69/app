@@ -8,6 +8,7 @@ import PokerGame from "../src/games/PokerGame";
 import SoundManager from "../src/utils/SoundManager";
 import { requestNotificationPermissions, sendPurchaseNotification } from "../src/utils/NotificationManager";
 import Constants from "expo-constants";
+import * as Font from "expo-font";
 import * as Haptics from "expo-haptics";
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
@@ -258,6 +259,16 @@ export default function Index() {
   const [dob, setDob] = useState("1990-01-01");
   const [payoutMethod, setPayoutMethod] = useState<"bank_transfer" | "debit_card">("bank_transfer");
   const [bankHolder, setBankHolder] = useState("Royal Player");
+  useEffect(() => {
+    const loadIconFonts = async () => {
+      try {
+        Ionicons.loadFont = () => Font.loadAsync(Ionicons.font).catch(() => {});
+        MaterialCommunityIcons.loadFont = () => Font.loadAsync(MaterialCommunityIcons.font).catch(() => {});
+        await Font.loadAsync({ ...Ionicons.font, ...MaterialCommunityIcons.font });
+      } catch {}
+    };
+    loadIconFonts();
+  }, []);
   const [bankName, setBankName] = useState("Flat Mountain Bank");
   const [routingNumber, setRoutingNumber] = useState("021000021");
   const [bankLast4, setBankLast4] = useState("1234");

@@ -270,8 +270,8 @@ function FishTarget({
     const secondTarget = firstTarget === maxX ? minX : maxX;
     const xLoop = Animated.loop(
       Animated.sequence([
-        Animated.timing(swimTrack, { toValue: firstTarget, duration: dur, easing: Easing.linear, useNativeDriver: true }),
-        Animated.timing(swimTrack, { toValue: secondTarget, duration: dur, easing: Easing.linear, useNativeDriver: true }),
+        Animated.timing(swimTrack, { toValue: firstTarget, duration: dur, easing: Easing.linear, useNativeDriver: false }),
+        Animated.timing(swimTrack, { toValue: secondTarget, duration: dur, easing: Easing.linear, useNativeDriver: false }),
       ])
     );
     const yLoop = Animated.loop(
@@ -314,11 +314,11 @@ function FishTarget({
     <Animated.View
       style={{
         position: "absolute",
-        left: 0,
+        left: swimTrack,
         top: `${fish.y}%`,
         width: touchSize,
         height: touchSize,
-        transform: [{ translateX: swimTrack }, { translateX: -halfTouchSize }],
+        transform: [{ translateX: -halfTouchSize }],
         alignItems: "center",
         justifyContent: "center",
       }}
