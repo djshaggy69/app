@@ -65,9 +65,10 @@ def simple_page(title: str, content: str) -> str:
 @app.get("/support", response_class=HTMLResponse)
 async def support_page():
     content = f"""
+    <p><strong>Business:</strong> Flat-Mountain Casino</p>
     <p>Need help with purchases, gameplay, or account access? We're here to help.</p>
-    <p>Email support: <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a></p>
-    <p>Please include your account email and the issue details for faster assistance.</p>
+    <p><strong>Support Email:</strong> <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a></p>
+    <p>Please include your account email, device type, and issue details for faster assistance.</p>
     """
     return HTMLResponse(simple_page("Support", content))
 
@@ -80,6 +81,7 @@ async def privacy_page():
       <li>Account data (email, authentication tokens)</li>
       <li>Wallet and transaction history</li>
       <li>Gameplay analytics to improve fairness and performance</li>
+      <li>Payment processing data handled securely by Stripe</li>
     </ul>
     <p>We do not sell your personal data. For questions, contact support.</p>
     """
@@ -95,6 +97,14 @@ async def terms_page():
       <li>Players must meet eligibility requirements for sweeps redemption.</li>
       <li>We reserve the right to suspend accounts for abuse or fraud.</li>
     </ul>
+    <h3>Refund &amp; Dispute Policy</h3>
+    <p>All virtual coin purchases are final. We do not provide refunds except where required by law. If you believe a charge was made in error, contact support immediately.</p>
+    <h3>Cancellation Policy</h3>
+    <p>Digital purchases are fulfilled instantly and cannot be canceled after completion.</p>
+    <h3>Legal Restrictions</h3>
+    <p>Must be 18+ (or the legal age in your jurisdiction). Participation is void where prohibited. Sweeps eligibility may be restricted in certain states or regions.</p>
+    <h3>Promotions</h3>
+    <p>Promotional offers are subject to change, may be limited to one per account, and are void where prohibited. Abuse of promotions may result in forfeiture.</p>
     <p>For support inquiries, please contact us via the Support page.</p>
     """
     return HTMLResponse(simple_page("Terms of Service", content))
@@ -103,8 +113,17 @@ async def terms_page():
 @app.get("/about", response_class=HTMLResponse)
 async def about_page():
     content = """
-    <p>Flat-Mountain Casino is a social casino experience featuring multiple games, daily bonuses, and dual-currency play.</p>
-    <p>Questions? Visit our Support page or email us directly.</p>
+    <p><strong>Business Name:</strong> Flat-Mountain Casino</p>
+    <p><strong>Description:</strong> Flat-Mountain Casino is a social casino experience featuring multiple games, daily bonuses, and dual-currency play. Players can purchase Gold Coins for entertainment play and may receive Sweeps Coins for eligible sweepstakes-style gameplay.</p>
+    <p><strong>Customer Support:</strong> <a href="/support">Support Page</a> (email: flatmountaincasino@gmail.com)</p>
+    <h3>Refund &amp; Dispute Policy</h3>
+    <p>Virtual coin purchases are final. We do not offer refunds except where required by law. For billing issues, contact support.</p>
+    <h3>Cancellation Policy</h3>
+    <p>Digital items are delivered instantly and cannot be canceled after purchase.</p>
+    <h3>Legal Restrictions</h3>
+    <p>Must be 18+ (or the legal age in your jurisdiction). Void where prohibited. Sweeps eligibility may be restricted in certain states or regions.</p>
+    <h3>Promotions</h3>
+    <p>Promotions and bonuses are subject to change and may be limited per account. Abuse may result in forfeiture.</p>
     """
     return HTMLResponse(simple_page("About", content))
 
