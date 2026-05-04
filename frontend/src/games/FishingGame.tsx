@@ -1018,7 +1018,7 @@ const styles = StyleSheet.create({
   cannonDeck: { minHeight: 78, borderRadius: 22, backgroundColor: "rgba(4,14,31,0.95)", borderWidth: 1, borderColor: "rgba(124,255,250,0.32)", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8, gap: 4 },
   fishingBalanceBox: { width: 70, alignItems: "center" },
   cannonCenter: { width: 88, alignItems: "center", justifyContent: "center" },
-  fishingBetInput: { width: 94, height: 36, color: "#FFFFFF", fontSize: 22, fontWeight: "900", textAlign: "center", borderRadius: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(2,10,22,0.6)", marginTop: 4 },
+  fishingBetInput: { width: 96, height: 44, color: "#FFFFFF", fontSize: 20, fontWeight: "900", lineHeight: 24, textAlign: "center", textAlignVertical: "center", paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(2,10,22,0.6)", marginTop: 4 },
   betLabel: { color: "#FFD700", fontSize: 10, fontWeight: "900", letterSpacing: 1.2, marginTop: 4 },
   /* ─── Table Lobby ─── */
   fishingTablesList: { paddingTop: 12, paddingBottom: 24, gap: 12 },
