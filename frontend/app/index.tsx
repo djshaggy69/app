@@ -129,6 +129,7 @@ function getCheckoutSessionId() {
 
 function getOriginUrl() {
   if (Platform.OS === "web" && typeof window !== "undefined") return window.location.origin;
+  if (BACKEND_URL) return BACKEND_URL.replace(/\/$/, "");
   return Linking.createURL("/").replace(/\/$/, "");
 }
 
