@@ -12,6 +12,7 @@ import {
   TextInput,
   Easing,
   useWindowDimensions,
+  GestureResponderEvent,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
@@ -226,7 +227,7 @@ function FishTarget({
   fish: FishingFish;
   busy: boolean;
   hitState: { fishId: string; hit: boolean } | null;
-  onPress: () => void;
+  onPress: (event: GestureResponderEvent) => void;
 }) {
   const active = hitState?.fishId === fish.fish_id;
   const swimTrack = useRef(new Animated.Value(0)).current;
@@ -584,16 +585,27 @@ export default function FullScreenFishingGame({
   const currentBalance =
     currency === "gc" ? wallet.gold_coins : wallet.sweeps_coins;
   const [arenaSize, setArenaSize] = useState({ width: 0, height: 0 });
+  const [arenaOffset, setArenaOffset] = useState({ x: 0, y: 0 });
+  const arenaRef = useRef<View>(null);
   const [projectiles, setProjectiles] = useState<Projectile[]>([]);
 
-  const handleShoot = (fishId: string) => {
+  const handleShoot = (fishId: string, event?: GestureResponderEvent) => {
     const targetFish = room?.fish.find((f) => f.fish_id === fishId);
     if (targetFish && arenaSize.width > 0 && arenaSize.height > 0) {
       const pid = `proj_${Date.now()}`;
       const cannonX = arenaSize.width / 2;
       const cannonY = arenaSize.height - 78;
-      const fishX = (targetFish.x / 100) * arenaSize.width;
-      const fishY = (targetFish.y / 100) * arenaSize.height;
+      let fishX = (targetFish.x / 100) * arenaSize.width;
+      let fishY = (targetFish.y / 100) * arenaSize.height;
+      if (event) {
+        const { pageX, pageY } = event.nativeEvent;
+        const localX = pageX - arenaOffset.x;
+        const localY = pageY - arenaOffset.y;
+        if (!Number.isNaN(localX) && !Number.isNaN(localY)) {
+          fishX = localX;
+          fishY = localY;
+        }
+      }
       setProjectiles((prev) => [
         ...prev,
         { id: pid, startX: cannonX, startY: cannonY, endX: fishX, endY: fishY },
@@ -751,12 +763,20 @@ export default function FullScreenFishingGame({
 
         {/* Arena */}
         <View
+          ref={arenaRef}
           style={styles.fishingArena}
           onLayout={(e) =>
-            setArenaSize({
-              width: e.nativeEvent.layout.width,
-              height: e.nativeEvent.layout.height,
-            })
+            {
+              setArenaSize({
+                width: e.nativeEvent.layout.width,
+                height: e.nativeEvent.layout.height,
+              });
+              setTimeout(() => {
+                arenaRef.current?.measureInWindow?.((x, y) => {
+                  setArenaOffset({ x, y });
+                });
+              }, 0);
+            }
           }
         >
           <FishingReefBackdrop />
@@ -766,7 +786,7 @@ export default function FullScreenFishingGame({
               fish={fish}
               busy={busy}
               hitState={hitState}
-              onPress={() => handleShoot(fish.fish_id)}
+              onPress={(event) => handleShoot(fish.fish_id, event)}
             />
           ))}
           {/* Cannon projectiles */}
@@ -891,6 +911,7 @@ export default function FullScreenFishingGame({
                 keyboardType="decimal-pad"
                 style={styles.fishingBetInput}
               />
+              <Text style={styles.betLabel}>BET ({currency.toUpperCase()})</Text>
             </View>
             <Pressable
               testID="fishing-bet-plus"
@@ -997,7 +1018,8 @@ const styles = StyleSheet.create({
   cannonDeck: { minHeight: 78, borderRadius: 22, backgroundColor: "rgba(4,14,31,0.95)", borderWidth: 1, borderColor: "rgba(124,255,250,0.32)", flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 8, gap: 4 },
   fishingBalanceBox: { width: 70, alignItems: "center" },
   cannonCenter: { width: 88, alignItems: "center", justifyContent: "center" },
-  fishingBetInput: { width: 76, height: 28, color: "#FFFFFF", fontSize: 20, fontWeight: "900", textAlign: "center", borderBottomWidth: 1, borderBottomColor: "rgba(255,255,255,0.22)" },
+  fishingBetInput: { width: 94, height: 36, color: "#FFFFFF", fontSize: 22, fontWeight: "900", textAlign: "center", borderRadius: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(2,10,22,0.6)", marginTop: 4 },
+  betLabel: { color: "#FFD700", fontSize: 10, fontWeight: "900", letterSpacing: 1.2, marginTop: 4 },
   /* ─── Table Lobby ─── */
   fishingTablesList: { paddingTop: 12, paddingBottom: 24, gap: 12 },
   quickJoinFishing: { minHeight: 50, borderRadius: 999, backgroundColor: "#00E5FF", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginBottom: 10, borderWidth: 2, borderColor: "#FFFFFF" },
