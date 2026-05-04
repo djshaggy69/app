@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   Easing,
   Dimensions,
+  TextInput,
 } from "react-native";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
