@@ -37,6 +37,7 @@ JWT_ALGORITHM = "HS256"
 SESSION_DAYS = 7
 FIRST_ADMIN_EMAIL = os.environ.get("FIRST_ADMIN_EMAIL", "flatmountaincasino@gmail.com").lower()
 STRIPE_API_KEY = os.environ.get("STRIPE_API_KEY")
+STRIPE_WEBHOOK_SECRET = os.environ.get("STRIPE_WEBHOOK_SECRET")
 MIN_REDEMPTION_SC = 10.0
 US_STATES = [
     "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS", "KY", "LA",
@@ -904,7 +905,7 @@ def stripe_client(request: Request, origin_url: str | None = None) -> StripeChec
         raise HTTPException(status_code=503, detail="Stripe is not configured")
     base_url = public_base_url(request, origin_url)
     webhook_url = f"{base_url}/api/webhook/stripe"
-    return StripeCheckout(api_key=STRIPE_API_KEY, webhook_url=webhook_url)
+    return StripeCheckout(api_key=STRIPE_API_KEY, webhook_secret=STRIPE_WEBHOOK_SECRET, webhook_url=webhook_url)
 
 
 async def get_stripe_session_status(session_id: str):
