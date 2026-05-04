@@ -17,7 +17,7 @@ import jwt
 import requests
 import stripe
 from pymongo import ReturnDocument
-from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest
+from emergentintegrations.payments.stripe.checkout import StripeCheckout, CheckoutSessionRequest, CheckoutError
 
 
 ROOT_DIR = Path(__file__).parent
@@ -951,6 +951,8 @@ async def create_checkout_session(input_data: CheckoutRequest, request: Request,
         "gold_coins": str(package["gold_coins"]),
         "bonus_sweeps_coins": str(package["bonus_sweeps_coins"]),
     }
+    if STRIPE_API_KEY and STRIPE_API_KEY.startswith("rk_"):
+        raise HTTPException(status_code=400, detail="Stripe restricted key detected. Use sk_live_... for live charges.")
     checkout_request = CheckoutSessionRequest(
         amount=float(package["amount_usd"]),
         currency="usd",
@@ -958,7 +960,10 @@ async def create_checkout_session(input_data: CheckoutRequest, request: Request,
         cancel_url=cancel_url,
         metadata=metadata,
     )
-    session = await stripe_client(request, origin).create_checkout_session(checkout_request)
+    try:
+        session = await stripe_client(request, origin).create_checkout_session(checkout_request)
+    except CheckoutError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
     await db.payment_transactions.insert_one({
         "payment_id": f"pay_{uuid.uuid4().hex[:16]}",
         "session_id": session.session_id,
