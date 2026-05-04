@@ -46,9 +46,9 @@ US_STATES = [
 DEFAULT_RESTRICTED_STATES = ["CT", "ID", "MI", "MT", "NV", "WA"]
 
 COIN_PACKAGES = [
-    {"id": "starter", "name": "Starter Stack", "gold_coins": 25000, "bonus_sweeps_coins": 1.0, "amount_usd": 4.99, "price_label": "Entry"},
-    {"id": "gold", "name": "Gold Reserve", "gold_coins": 150000, "bonus_sweeps_coins": 5.0, "amount_usd": 14.99, "price_label": "Popular"},
-    {"id": "royal", "name": "Royal Vault", "gold_coins": 500000, "bonus_sweeps_coins": 20.0, "amount_usd": 49.99, "price_label": "VIP"},
+    {"id": "starter", "name": "Starter Stack", "gold_coins": 25000, "bonus_sweeps_coins": 5.0, "amount_usd": 4.99, "price_label": "Entry"},
+    {"id": "gold", "name": "Gold Reserve", "gold_coins": 150000, "bonus_sweeps_coins": 15.0, "amount_usd": 14.99, "price_label": "Popular"},
+    {"id": "royal", "name": "Royal Vault", "gold_coins": 500000, "bonus_sweeps_coins": 51.0, "amount_usd": 49.99, "price_label": "VIP"},
 ]
 PACKAGE_BY_ID = {package["id"]: package for package in COIN_PACKAGES}
 

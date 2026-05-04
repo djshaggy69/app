@@ -298,6 +298,7 @@ export default function RouletteGame({
   const setWalletState = (w: Wallet) => { setWalletStateInner(w); setWalletProp?.(w); };
   const [currency, setCurrency] = useState<"gc" | "sc">("gc");
   const [betAmount, setBetAmount] = useState(100);
+  const [betInput, setBetInput] = useState("100");
   const [myBets, setMyBets] = useState<{ bet_type: string; value?: string; amount: number; currency: string }[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [message, setMessage] = useState("Place your bets!");
@@ -355,16 +356,34 @@ export default function RouletteGame({
     } catch (e) { setMessage(e instanceof Error ? e.message : "Join failed"); }
   };
 
+  const normalizeBet = useCallback((value: number) => {
+    const min = currency === "gc" ? 1 : 0.1;
+    const precision = currency === "gc" ? 0 : 2;
+    const clamped = Math.max(min, value || min);
+    return Number(clamped.toFixed(precision));
+  }, [currency]);
+
+  const updateBet = useCallback((value: number) => {
+    const normalized = normalizeBet(value);
+    setBetAmount(normalized);
+    setBetInput(String(normalized));
+  }, [normalizeBet]);
+
+  useEffect(() => {
+    updateBet(betAmount || (currency === "gc" ? 1 : 0.1));
+  }, [currency]);
+
   const placeBet = async (betType: string, value?: string) => {
     if (!room || room.status !== "betting") return;
     SoundManager.playChip();
     try {
+      const amount = normalizeBet(betAmount);
       const d = await apiFetch("/game/roulette/bet", {
         method: "POST",
-        body: JSON.stringify({ room_id: room.room_id, bet_type: betType, value: value || null, amount: betAmount, currency }),
+        body: JSON.stringify({ room_id: room.room_id, bet_type: betType, value: value || null, amount, currency }),
       });
       setRoom(d.room); setWalletState(d.wallet);
-      setMyBets(prev => [...prev, { bet_type: betType, value, amount: betAmount, currency }]);
+      setMyBets(prev => [...prev, { bet_type: betType, value, amount, currency }]);
       setMessage(d.message || "Bet placed!");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Bet failed"); }
   };
@@ -534,15 +553,26 @@ export default function RouletteGame({
               </Pressable>
             </View>
             <View style={styles.betRow}>
-              <Pressable onPress={() => setBetAmount(a => Math.max(currency==="gc"?10:0.10, a - (currency==="gc"?50:0.50)))} style={styles.adjBtn}>
+              <Pressable onPress={() => updateBet(betAmount - (currency === "gc" ? 1 : 0.1))} style={styles.adjBtn}>
                 <Text style={styles.adjBtnText}>−</Text>
               </Pressable>
               <View style={styles.betDisplay}>
                 <Text style={styles.betLabel}>BET</Text>
-                <Text style={styles.betValue}>{betAmount}</Text>
+                <TextInput
+                  value={betInput}
+                  onChangeText={(text) => {
+                    const cleaned = text.replace(/[^0-9.]/g, "");
+                    setBetInput(cleaned);
+                    const parsed = parseFloat(cleaned);
+                    if (!Number.isNaN(parsed)) setBetAmount(parsed);
+                  }}
+                  onBlur={() => updateBet(Number(betInput))}
+                  keyboardType="decimal-pad"
+                  style={styles.betInput}
+                />
                 <Text style={styles.betBalance}>BAL: {balance.toLocaleString(undefined,{maximumFractionDigits:2})}</Text>
               </View>
-              <Pressable onPress={() => setBetAmount(a => a + (currency==="gc"?50:0.50))} style={styles.adjBtn}>
+              <Pressable onPress={() => updateBet(betAmount + (currency === "gc" ? 1 : 0.1))} style={styles.adjBtn}>
                 <Text style={styles.adjBtnText}>+</Text>
               </Pressable>
               <Pressable onPress={clearBets} disabled={myBets.length === 0} style={[styles.clearBtn, myBets.length===0 && {opacity:0.4}]}>
@@ -606,6 +636,7 @@ const styles = StyleSheet.create({
   betDisplay: { flex: 1, alignItems: "center" },
   betLabel: { color: "#D4AF37", fontSize: 9, fontWeight: "900", letterSpacing: 1.2 },
   betValue: { color: "#FFFFFF", fontSize: 20, fontWeight: "900" },
+  betInput: { width: 90, height: 36, borderRadius: 8, borderWidth: 1, borderColor: "rgba(255,255,255,0.35)", backgroundColor: "rgba(0,0,0,0.35)", color: "#FFFFFF", fontSize: 18, fontWeight: "900", textAlign: "center", textAlignVertical: "center", marginTop: 4 },
   betBalance: { color: "#9CA3AF", fontSize: 10, fontWeight: "700" },
   clearBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,107,107,0.15)", borderWidth: 1, borderColor: "rgba(255,107,107,0.4)", alignItems: "center", justifyContent: "center" },
   spinBtn: { minWidth: 90, height: 52, borderRadius: 26 },
